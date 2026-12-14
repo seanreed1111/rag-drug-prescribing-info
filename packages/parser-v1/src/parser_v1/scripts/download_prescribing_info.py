@@ -3,6 +3,7 @@
 import json
 import os
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 from pathlib import Path
@@ -39,7 +40,7 @@ BASE_API = "https://dailymed.nlm.nih.gov/dailymed/services/v2"
 def get_setid(brand_name, generic_name):
     """Get the DailyMed set ID for a drug by brand name, fallback to generic."""
     for name in [brand_name, generic_name]:
-        url = f"{BASE_API}/spls.json?drug_name={urllib.request.quote(name)}&page=1&pagesize=1"
+        url = f"{BASE_API}/spls.json?drug_name={urllib.parse.quote(name)}&page=1&pagesize=1"
         try:
             with urllib.request.urlopen(url, timeout=30) as resp:
                 data = json.loads(resp.read())

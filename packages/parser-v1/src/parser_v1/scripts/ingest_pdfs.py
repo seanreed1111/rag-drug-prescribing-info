@@ -3,6 +3,7 @@
 import os
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 from loguru import logger
@@ -16,7 +17,9 @@ from tenacity import (
 
 import chromadb
 from dotenv import load_dotenv
+from llama_index.core import Document
 from llama_index.core.ingestion import IngestionPipeline
+from llama_index.core.schema import BaseNode
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.embeddings.cohere import CohereEmbedding
 from llama_index.vector_stores.chroma import ChromaVectorStore
@@ -83,7 +86,10 @@ def build_pipeline(vector_store: ChromaVectorStore, api_key: str) -> IngestionPi
     before_sleep=_log_retry,
     reraise=True,
 )
-def _run_pipeline_with_retry(pipeline: IngestionPipeline, documents: list) -> list:
+def _run_pipeline_with_retry(
+    pipeline: IngestionPipeline,
+    documents: list[Document],
+) -> Sequence[BaseNode]:
     """Run the ingestion pipeline with retry on rate-limit errors."""
     return pipeline.run(documents=documents)
 
@@ -92,7 +98,7 @@ def main():
     load_dotenv()
 
     cohere_key = os.environ.get("COHERE_API_KEY")
-    if not cohere_key:
+    if cohere_key is None or not cohere_key.strip():
         print("ERROR: COHERE_API_KEY not set. Check your .env file.", file=sys.stderr)
         sys.exit(1)
 
@@ -104,8 +110,10 @@ def main():
     # Find already-ingested PDFs by querying source_file metadata
     existing_meta = chroma_collection.get(include=["metadatas"])
     ingested_files: set[str] = set()
-    if existing_meta["metadatas"]:
-        ingested_files = {m.get("source_file", "") for m in existing_meta["metadatas"]}
+    for meta in existing_meta["metadatas"] or []:
+        source_file = meta.get("source_file")
+        if isinstance(source_file, str):
+            ingested_files.add(source_file)
     ingested_files.discard("")
 
     # Build pipeline

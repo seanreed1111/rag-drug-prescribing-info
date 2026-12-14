@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import Any
 
 from pypdf import PdfReader
 from llama_index.core import Document
@@ -34,10 +35,10 @@ def _find_sections(text: str) -> list[tuple[str, str, int]]:
 
     Returns list of (section_number, section_title, start_position).
     """
-    sections = []
+    sections: list[tuple[str, str, int]] = []
     for match in SECTION_HEADER_RE.finditer(text):
-        num = match.group(1)
-        title = match.group(2).strip()
+        num = str(match.group(1))
+        title = str(match.group(2)).strip()
         pos = match.start()
         sections.append((num, title, pos))
     return sections
@@ -61,7 +62,7 @@ def _deduplicate_sections(
 
 def parse_pdf_into_sections(
     pdf_path: Path,
-    base_metadata: dict | None = None,
+    base_metadata: dict[str, Any] | None = None,
 ) -> list[Document]:
     """Parse a prescribing info PDF into section-level Documents.
 

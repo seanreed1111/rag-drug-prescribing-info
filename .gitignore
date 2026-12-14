@@ -37,7 +37,6 @@ venv/
 ENV/
 env.bak/
 venv.bak/
-.python-version
 .pdm-python
 .pdm.toml
 .pdm-build/
@@ -45,7 +44,6 @@ __pypackages__/
 
 # uv
 .uv/
-uv.lock          # remove this line if you want to commit uv.lock
 
 # ── Testing & coverage ────────────────────────────────────────────────────────
 .tox/

@@ -19,7 +19,7 @@ def main():
     load_dotenv()
 
     cohere_key = os.environ.get("COHERE_API_KEY")
-    if not cohere_key:
+    if cohere_key is None or not cohere_key.strip():
         print("ERROR: COHERE_API_KEY not set. Check your .env file.", file=sys.stderr)
         sys.exit(1)
 
@@ -67,7 +67,7 @@ def main():
         print(f"  Subsection:  {meta.get('fda_subsection', 'N/A') or 'N/A'}")
         print(f"  Therapeutic: {meta.get('therapeutic_area', 'N/A')}")
         print(f"  Source:      {meta.get('source_file', 'N/A')}")
-        print(f"  Text preview: {node.text[:200]}...")
+        print(f"  Text preview: {node.get_content()[:200]}...")
         print()
 
 

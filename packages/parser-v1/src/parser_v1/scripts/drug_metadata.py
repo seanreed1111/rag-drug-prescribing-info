@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import Any
 
 # Map therapeutic areas from indications text
 THERAPEUTIC_AREA_KEYWORDS = {
@@ -74,7 +75,7 @@ def _classify_therapeutic_area(indications: str) -> str:
     return "Other"
 
 
-def _parse_top_50_drugs(md_path: Path) -> dict[str, dict]:
+def _parse_top_50_drugs(md_path: Path) -> dict[str, dict[str, Any]]:
     """Parse top_50_drugs.md into a dict keyed by PDF filename stem.
 
     Returns:
@@ -82,7 +83,7 @@ def _parse_top_50_drugs(md_path: Path) -> dict[str, dict]:
         brand_name, generic_name, manufacturer, rank, indications, therapeutic_area.
     """
     text = md_path.read_text(encoding="utf-8")
-    registry: dict[str, dict] = {}
+    registry: dict[str, dict[str, Any]] = {}
 
     # Match markdown table rows: | rank | brand | generic | manufacturer | sales | indications |
     row_pattern = re.compile(
@@ -125,10 +126,10 @@ def _parse_top_50_drugs(md_path: Path) -> dict[str, dict]:
 
 
 # Module-level singleton
-_REGISTRY: dict[str, dict] | None = None
+_REGISTRY: dict[str, dict[str, Any]] | None = None
 
 
-def get_drug_metadata(pdf_filename: str, md_path: Path | None = None) -> dict:
+def get_drug_metadata(pdf_filename: str, md_path: Path | None = None) -> dict[str, Any]:
     """Look up metadata for a drug by its PDF filename.
 
     Args:

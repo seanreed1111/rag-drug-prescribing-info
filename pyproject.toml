@@ -1,23 +1,25 @@
 [project]
 name = "drug-prescribing-info"
 version = "0.1.0"
-description = "Add your description here"
+description = "RAG dataset and search index over FDA prescribing information for the top 50 US drugs"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
 dev = [
-    "ruff>=0.15.2",
-    "ty>=0.0.18",
-    "pytest>=9.0.2",
-    "pre-commit>=4.5.1",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+    "pytest>=9.2.0",
+    "pre-commit>=4.7.0",
 ]
 
 [tool.ruff]
 line-length = 88
 indent-width = 4
 target-version = "py312"
+# Markdown under these folders holds example code from agent tooling, not project code.
+extend-exclude = [".claude", "plan", "thoughts"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
@@ -31,10 +33,8 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
 
-
-
 [tool.ty.src]
-include = ["src"]
+include = ["packages"]
 exclude = [".venv", "dist", "build", "*.egg-info"]
 
 [tool.ty.environment]
@@ -44,4 +44,7 @@ python-version = "3.12"
 all = "warn"
 
 [tool.uv.workspace]
-members = ["dummy-package", "packages/parser-v2", "packages/parser-v1"]
+members = ["packages/parser-v1", "packages/parser-v2"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]

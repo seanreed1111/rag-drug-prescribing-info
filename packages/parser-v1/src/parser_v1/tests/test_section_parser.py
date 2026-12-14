@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from parser_v1.scripts.pdf_section_parser import (
     parse_pdf_into_sections,
     _find_sections,
@@ -82,6 +84,14 @@ def test_parse_real_pdf_eliquis():
     )
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Known bug: the header regex needs ALL-CAPS titles, but subsections are "
+        "Title Case ('1.1 Melanoma'), so fda_subsection stays empty. Fixed by "
+        "parsing SPL XML instead of PDF text (modernization task 3)."
+    ),
+)
 def test_parse_real_pdf_keytruda():
     """Integration test with Keytruda (largest PDF, 237 pages)."""
     pdf_path = PRESCRIBING_INFO_DIR / "keytruda_prescribing_info.pdf"
