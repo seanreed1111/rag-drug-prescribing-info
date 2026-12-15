@@ -54,6 +54,16 @@ class Settings(BaseSettings):
         default=REPO_ROOT / "chroma_db", description="Folder for the Chroma index."
     )
     collection_name: str = Field(default="prescribing_info")
+    anthropic_api_key: SecretStr | None = Field(
+        default=None,
+        description="Anthropic key for answers. Locally in .env; in CI only from the evals environment.",
+    )
+    answer_model: str = Field(
+        default="claude-sonnet-5-5", description="Anthropic model that writes answers."
+    )
+    answer_passages: int = Field(
+        default=6, ge=1, le=20, description="Label passages given to the answer model."
+    )
     logs_are_json: bool = Field(
         default=False,
         description="Write logs as JSON lines instead of console output.",

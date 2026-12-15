@@ -60,13 +60,15 @@ class ExpectedSource(BaseModel):
 
     def matches(self, hit: RetrievedChunk) -> bool:
         m = hit.metadata
-        if m.slug not in self.slugs:
+        return self.matches_section(m.slug, m.loinc_code, m.section_number)
+
+    def matches_section(self, slug: str, loinc_code: str, number: str | None) -> bool:
+        if slug not in self.slugs:
             return False
         if not self.loinc_codes and not self.section_numbers:
             return True
-        if m.loinc_code in self.loinc_codes:
+        if loinc_code in self.loinc_codes:
             return True
-        number = m.section_number
         return number is not None and any(
             number == n or number.startswith(f"{n}.") for n in self.section_numbers
         )

@@ -6,12 +6,15 @@ import tomllib
 from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_evals import Dataset
 from pydantic_evals.evaluators import MaxDuration
 from pydantic_evals.reporting import EvaluationReport
 
+from drug_rag.answer.answer import Answer
+from drug_rag.evals.answers import AnswerCaseMeta, AnswerDataset, build_answer_suite
 from drug_rag.evals.cases import (
     SAFETY_CATEGORIES,
     CaseMeta,
@@ -32,6 +35,7 @@ type RetrieveFn = Callable[[Question], Awaitable[RetrievalResult]]
 class Suite(StrEnum):
     RETRIEVAL = "retrieval"
     SAFETY = "safety"
+    ANSWERS = "answers"
 
 
 class Thresholds(BaseModel):
@@ -41,13 +45,18 @@ class Thresholds(BaseModel):
 
     retrieval: dict[str, float] = Field(default_factory=dict)
     safety: dict[str, float] = Field(default_factory=dict)
+    answers: dict[str, float] = Field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> Thresholds:
         return cls.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
 
     def for_suite(self, suite: Suite) -> dict[str, float]:
-        return self.retrieval if suite is Suite.RETRIEVAL else self.safety
+        return {
+            Suite.RETRIEVAL: self.retrieval,
+            Suite.SAFETY: self.safety,
+            Suite.ANSWERS: self.answers,
+        }[suite]
 
 
 def build_suite(
@@ -71,7 +80,7 @@ def build_suite(
     )
 
 
-def averages(report: Report) -> dict[str, float]:
+def averages(report: EvaluationReport[Any, Any, Any]) -> dict[str, float]:
     """Mean of each score and assertion over the cases that have it."""
     values: dict[str, list[float]] = {}
     for case in report.cases:
@@ -80,7 +89,9 @@ def averages(report: Report) -> dict[str, float]:
     return {name: sum(v) / len(v) for name, v in values.items()}
 
 
-def failures(report: Report, thresholds: dict[str, float]) -> list[str]:
+def failures(
+    report: EvaluationReport[Any, Any, Any], thresholds: dict[str, float]
+) -> list[str]:
     problems = [f"{f.name}: task failed ({f.error_message})" for f in report.failures]
     means = averages(report)
     for metric, minimum in sorted(thresholds.items()):
@@ -102,4 +113,25 @@ async def run_suite(
     dataset = build_suite(cases, suite)
     return await dataset.evaluate(
         retrieve, name=suite.value, max_concurrency=max_concurrency, progress=progress
+    )
+
+
+type AnswerFn = Callable[[Question], Awaitable[Answer]]
+
+
+async def run_answer_suite(
+    cases: AnswerDataset,
+    answer: AnswerFn,
+    *,
+    repeat: int = 3,
+    max_concurrency: int = 4,
+    progress: bool = False,
+) -> EvaluationReport[Question, Answer, AnswerCaseMeta]:
+    """Answers vary run to run, so each case runs ``repeat`` times."""
+    return await build_answer_suite(cases).evaluate(
+        answer,
+        name="answers",
+        repeat=repeat,
+        max_concurrency=max_concurrency,
+        progress=progress,
     )

@@ -10,7 +10,13 @@ All notable changes to this project will be documented in this file.
 
 - The PDF pipeline (`packages/parser-v1`, LlamaIndex, `ingest_pdfs.py`, `query.py`) is gone. Labels come from DailyMed SPL XML and are indexed with `drug-rag ingest`; search with `drug-rag search`.
 - The Cohere key is now `DRUG_RAG_COHERE_API_KEY` (was `COHERE_API_KEY`), read from `.env`.
+- `RetrievedChunk` now carries the chunk text, and eval `ExpectedSource` matching goes through `matches_section`.
 - The default embedding model is `embed-v5.0-pro` (was `embed-v4.0`), so an old `chroma_db/` must be rebuilt: `drug-rag ingest --rebuild`.
+
+### New
+
+- `drug-rag ask`: answers from retrieved passages only, with citations to label sections, refusals for out-of-scope or personal-advice questions and a not-medical-advice footer. Needs `DRUG_RAG_ANTHROPIC_API_KEY`.
+- Answers eval suite (`drug-rag evals run --suite answers`).
 
 ## [0.1.0] — 2026-02-20
 

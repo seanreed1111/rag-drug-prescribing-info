@@ -10,6 +10,7 @@ drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
 drug-rag evals check        offline dataset checks
 drug-rag evals generate     rebuild evals/datasets/generated.yaml from the labels
 drug-rag evals run --suite safety
+drug-rag ask "What is the boxed warning for Eliquis?"   needs both keys
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ import asyncio
 import sys
 
 import cohere
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
 import structlog
 from pydantic import BaseModel, Field
 from pydantic_settings import (
@@ -28,9 +31,17 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from drug_rag.answer.answer import Answerer
+from drug_rag.evals.answers import load_answer_cases
 from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
 from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
-from drug_rag.evals.suites import Suite, Thresholds, failures, run_suite
+from drug_rag.evals.suites import (
+    Suite,
+    Thresholds,
+    failures,
+    run_answer_suite,
+    run_suite,
+)
 from drug_rag.index.embed import CohereEmbedder
 from drug_rag.index.ingest import (
     DuplicateChunkIdError,
@@ -74,6 +85,24 @@ def _embedder(settings: Settings) -> CohereEmbedder:
     return CohereEmbedder(
         client, model=settings.embed_model, batch_size=settings.embed_batch_size
     )
+
+
+def _answerer(settings: Settings) -> Answerer:
+    if settings.anthropic_api_key is None:
+        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
+    embedder = _embedder(settings)
+    store = _store(settings)
+
+    async def retriever(question: Question) -> RetrievalResult:
+        return await retrieve(question, embedder, store, k=settings.answer_passages)
+
+    model = AnthropicModel(
+        settings.answer_model,
+        provider=AnthropicProvider(
+            api_key=settings.anthropic_api_key.get_secret_value()
+        ),
+    )
+    return Answerer(retriever, model)
 
 
 def _store(settings: Settings, *, rebuild: bool = False) -> ChromaStore:
@@ -252,8 +281,25 @@ class EvalsRun(BaseModel):
     suite: Suite = Suite.SAFETY
     max_concurrency: int = Field(default=4, ge=1, le=16)
 
+    repeat: int = Field(default=3, ge=1, le=10, description="Runs per answer case.")
+
     async def cli_cmd(self) -> None:
         settings = get_settings()
+        thresholds = Thresholds.load(THRESHOLDS).for_suite(self.suite)
+        if self.suite is Suite.ANSWERS:
+            answers = await run_answer_suite(
+                load_answer_cases(),
+                _answerer(settings),
+                repeat=self.repeat,
+                max_concurrency=self.max_concurrency,
+                progress=True,
+            )
+            answers.print(include_input=True, include_averages=True)
+            problems = failures(answers, thresholds)
+            if problems:
+                raise EvalProblemsError(problems)
+            print("answers suite passed its thresholds.")
+            return
         embedder = _embedder(settings)
         store = _store(settings)
 
@@ -268,10 +314,25 @@ class EvalsRun(BaseModel):
             progress=True,
         )
         report.print(include_input=True, include_averages=True)
-        problems = failures(report, Thresholds.load(THRESHOLDS).for_suite(self.suite))
+        problems = failures(report, thresholds)
         if problems:
             raise EvalProblemsError(problems)
         print(f"{self.suite} suite passed its thresholds.")
+
+
+class Ask(BaseModel):
+    """Answer a question from the labels, with citations. Not medical advice."""
+
+    question: CliPositionalArg[str]
+    brand: str | None = Field(default=None, description="Only this drug, e.g. Eliquis.")
+
+    async def cli_cmd(self) -> None:
+        answer = await _answerer(get_settings())(
+            Question(text=self.question, brand=self.brand)
+        )
+        print(answer.text)
+        for n, c in enumerate(answer.citations, start=1):
+            print(f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version})")
 
 
 class Evals(BaseModel):
@@ -299,6 +360,7 @@ class DrugRag(BaseSettings):
     download: CliSubCommand[Download]
     ingest: CliSubCommand[Ingest]
     search: CliSubCommand[Search]
+    ask: CliSubCommand[Ask]
     evals: CliSubCommand[Evals]
 
     def cli_cmd(self) -> None:
