@@ -34,6 +34,7 @@ uv sync
 - **`prescribing_info/`** — 50 FDA prescribing information PDFs (~78 MB), one per drug, named `{brand}_prescribing_info.pdf`
 - **`top_50_drugs.md`** — Reference table mapping rank, brand/generic names, manufacturers, sales figures, and indications
 - **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, and the downloader that writes SPL XML plus `data/manifest.json`.
+- **`src/drug_rag/parse/`** — `spl.py` parses SPL XML by LOINC section code (boxed warning, Highlights and Recent Major Changes kept as their own sections); `chunk.py` turns sections into chunks with a `Brand (generic) > section > subsection` header, splitting only above ~1,500 tokens and never inside a table.
 - **`packages/parser-v1/`** — Legacy PDF parser, Cohere embedding and Chroma ingest; being replaced by `drug_rag`.
 - **`tests/`** — pytest suite for `drug_rag`; no network or API keys needed.
 

@@ -16,6 +16,7 @@ drug-prescribing-info/
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
 ├── data/                      # SPL XML labels (gitignored) and manifest.json
 ├── src/drug_rag/              # drug-rag package and CLI
+│   ├── parse/                 # SPL XML section parser and chunker
 │   └── sources/               # labels.toml, DailyMed client, downloader
 ├── tests/                     # drug-rag tests (no network, no keys)
 ├── packages/
