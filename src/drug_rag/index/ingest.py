@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
+import logfire
 import structlog
 
 from drug_rag.index.embed import Embedder
@@ -97,24 +98,31 @@ async def ingest(
     only: frozenset[str] = frozenset(),
 ) -> IngestReport:
     report = IngestReport()
-    for entry in _entries(catalog, manifest, only):
-        chunks = chunks_for(entry, settings)
-        set_id = str(entry.set_id)
-        wanted = {c.id: text_sha256(c.text) for c in chunks}
-        indexed = store.fingerprints(set_id, entry.version)
-        if indexed == wanted:
-            report.skipped.append(entry.slug)
-            log.info("label_unchanged", slug=entry.slug, chunks=len(chunks))
-        else:
-            vectors = await embedder.embed_documents([c.text for c in chunks])
-            store.upsert(chunks, vectors)
-            store.delete_ids(sorted(indexed.keys() - wanted.keys()))
-            report.embedded[entry.slug] = len(chunks)
-            log.info("label_indexed", slug=entry.slug, chunks=len(chunks))
-        store.delete_other_versions(set_id, entry.version)
-    if not only:
-        store.delete_slugs_except({label.slug for label in catalog.labels})
-        check_completeness(catalog, manifest, store, embed_model=embedder.model)
+    with logfire.span("ingest", embed_model=embedder.model, only=sorted(only)):
+        for entry in _entries(catalog, manifest, only):
+            with logfire.span(
+                "ingest {slug}", slug=entry.slug, version=entry.version
+            ) as span:
+                chunks = chunks_for(entry, settings)
+                set_id = str(entry.set_id)
+                wanted = {c.id: text_sha256(c.text) for c in chunks}
+                indexed = store.fingerprints(set_id, entry.version)
+                if indexed == wanted:
+                    report.skipped.append(entry.slug)
+                    log.info("label_unchanged", slug=entry.slug, chunks=len(chunks))
+                else:
+                    vectors = await embedder.embed_documents([c.text for c in chunks])
+                    store.upsert(chunks, vectors)
+                    store.delete_ids(sorted(indexed.keys() - wanted.keys()))
+                    report.embedded[entry.slug] = len(chunks)
+                    log.info("label_indexed", slug=entry.slug, chunks=len(chunks))
+                store.delete_other_versions(set_id, entry.version)
+                span.set_attributes(
+                    {"chunks": len(chunks), "embedded": entry.slug in report.embedded}
+                )
+        if not only:
+            store.delete_slugs_except({label.slug for label in catalog.labels})
+            check_completeness(catalog, manifest, store, embed_model=embedder.model)
     return report
 
 

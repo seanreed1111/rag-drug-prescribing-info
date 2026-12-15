@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import logfire
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_evals import set_eval_attribute
 
 from drug_rag.index.search import Question, RetrieveFn, RetrievedChunk
+from drug_rag.tracing import question_attrs
 
 FOOTER = (
     "This comes from FDA prescribing labels and is not medical advice. "
@@ -120,7 +122,14 @@ class Answerer:
         self._agent = Agent(model, output_type=Draft, instructions=INSTRUCTIONS)
 
     async def __call__(self, question: Question) -> Answer:
-        answered = await self.answer(question)
+        with logfire.span("answer", **question_attrs(question.text)) as span:
+            answered = await self.answer(question)
+            span.set_attributes(
+                {
+                    "refused": answered.answer.refused,
+                    "citations": [c.chunk_id for c in answered.answer.citations],
+                }
+            )
         set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
         set_eval_attribute("cited_passages", answered.cited_passages)
         return answered.answer

@@ -74,6 +74,7 @@ from drug_rag.index.rerank import CohereReranker
 from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
 from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
 from drug_rag.log import configure_logging
+from drug_rag.tracing import configure_tracing
 from drug_rag.settings import Settings, get_settings
 from drug_rag.sources.catalog import LABELS_FILE, load_catalog, pin_set_ids
 from drug_rag.sources.dailymed import DailyMedClient
@@ -522,7 +523,9 @@ class DrugRag(BaseSettings):
 
 
 def main(argv: list[str] | None = None) -> None:
-    configure_logging(logs_are_json=get_settings().logs_are_json)
+    settings = get_settings()
+    configure_tracing(settings)
+    configure_logging(logs_are_json=settings.logs_are_json)
     try:
         CliApp.run(DrugRag, cli_args=sys.argv[1:] if argv is None else argv)
     except (

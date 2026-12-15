@@ -94,6 +94,13 @@ uv run drug-rag ask "What is the boxed warning for Eliquis?"   # needs both keys
 
 Question text isn't logged.
 
+## Logs and tracing
+
+Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire 6.2.0 traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, citations), the model calls and DailyMed downloads.
+
+- Traces leave your machine only when `DRUG_RAG_LOGFIRE_TOKEN` is set in `.env`.
+- Questions can hold health details, so question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead.
+
 ## Evals
 
 Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. The answers suite checks that citations are real, refusals happen when they should, key facts are mentioned and the footer is always there. The faithfulness suite has an LLM judge check that answers say only what their passages say, and gates only after the judge agrees with your own labels on 27 of 30. See [`evals/README.md`](evals/README.md).

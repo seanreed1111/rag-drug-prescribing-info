@@ -9,6 +9,7 @@ dependencies = [
     "chromadb>=1.5.9",
     "cohere>=7.3.2",
     "httpx2>=2.18.1",
+    "logfire[httpx]>=6.2.0",
     "pydantic>=2.14.4",
     "pydantic-ai-slim[anthropic]>=2.81.0",
     "pydantic-evals>=2.81.0",
@@ -73,3 +74,6 @@ addopts = "-m 'not labels'"
 markers = [
     "labels: golden tests on the real DailyMed labels in data/spl (run `drug-rag download` first)",
 ]
+
+[tool.logfire]
+ignore_no_config = true  # library code makes spans; only the CLI configures Logfire
