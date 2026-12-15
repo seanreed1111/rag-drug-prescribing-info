@@ -22,11 +22,22 @@ The answer evaluators are deterministic. Faithfulness, whether an answer says on
 
 ## Calibrating the faithfulness judge
 
-A judge only gates once it agrees with a person. Until `calibration/faithfulness_judge.toml` shows at least 27 of 30 agreement for the current judge model and the current labels file, the faithfulness suite prints its scores and never fails a run.
+A judge only gates once it agrees with a person. Until `calibration/faithfulness_judge.toml` shows at least 27 of 30 agreement for the current judge model and the current labels file, with at least 8 faithful and 8 unfaithful labels, the faithfulness suite prints its scores and never fails a run. The 8-of-each rule is there because otherwise a judge that always says "faithful" would agree on 27 of 30 labels that are mostly true.
 
-1. `uv run drug-rag evals sample-faithfulness` answers 30 real questions and writes them, with the passages each one cites, to `calibration/faithfulness_labels.json`. Every `faithful` starts as `null`.
-2. Read each answer against its passages. Set `faithful` to `true` when every claim is in the passages, or `false` when it adds, changes or drops something that matters, and add a `note` if it helps. Aim for some of each.
-3. `uv run drug-rag evals calibrate` runs the judge on your labels and writes `calibration/faithfulness_judge.toml` with the agreement and the questions it got wrong. Commit both files.
+1. `uv run drug-rag evals sample-faithfulness` answers 36 real questions (`-n` to change it) and writes them, with the passages each one cites, to `calibration/faithfulness_labels.json`. It takes one question of each kind in turn (boxed warning, indications, dosing, cautions, two drugs), so the sample isn't all indications questions, and prints the mix. Refused answers are left out, because the judge never sees a refusal. Every `faithful` starts as `null`.
+2. `uv run drug-rag evals label` shows each unlabeled answer: the cited passages first, then the answer one sentence per line, with any number or drug in the answer that no passage has flagged. Press a key, then Enter:
+
+   | Key | Does |
+   |---|---|
+   | `t` | faithful: every claim is in the passages |
+   | `f` | unfaithful: it adds, changes or drops something that matters; asks which claim |
+   | `n` | add a note (the judge never sees it), then pick again |
+   | `s` | skip for now |
+   | `d` | drop the answer from the file |
+   | `q` | quit |
+
+   It saves after every answer, so you can stop any time and run it again to carry on. It starts and ends with the count of faithful and unfaithful labels by kind, and says what still keeps the labels from gating. `--revisit` walks the labeled answers too, to change them. Judge only against the cited passages, never the full label or your own knowledge, the same rule the judge follows. If real answers give you fewer than 8 unfaithful ones, copy a faithful item in the JSON, make one realistic error in its `answer`, and label it `false` with a note starting `synthetic:`.
+3. `uv run drug-rag evals calibrate` runs the judge on your labels and writes `calibration/faithfulness_judge.toml` with the agreement, the verdict counts and the questions it got wrong. It says why the gate is still shut if it is. Commit both files.
 
 Changing the labels or `DRUG_RAG_JUDGE_MODEL` stops the gate until you calibrate again.
 
@@ -42,6 +53,7 @@ uv run drug-rag evals run --suite retrieval
 uv run drug-rag evals run --suite answers   # also needs DRUG_RAG_ANTHROPIC_API_KEY; --repeat 1 for a cheaper run
 uv run drug-rag evals run --suite faithfulness
 uv run drug-rag evals sample-faithfulness   # see "Calibrating the faithfulness judge"
+uv run drug-rag evals label                 # label those answers at the keyboard
 uv run drug-rag evals calibrate
 ```
 

@@ -79,7 +79,7 @@ flowchart TD
 ## 6. Entry points: CLI and API
 
 - `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::47`, `src/drug_rag/wiring.py::72`). The CLI and the API both use it.
-- `src/drug_rag/cli.py::536` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
+- `src/drug_rag/cli.py::561` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
 - `src/drug_rag/api.py::80` (`create_app`) is the FastAPI app: `POST /ask`, `GET /labels`, `GET /health`. `drug-rag serve` binds to 127.0.0.1, since there is no auth and each `/ask` costs money.
 - Settings come from `src/drug_rag/settings.py` with the `DRUG_RAG_` prefix, read from `.env`. Empty values count as unset.
 
@@ -92,6 +92,25 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 | retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
 | answers | citations exist, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
 | faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
+
+### Calibrating the faithfulness judge
+
+The judge only gates once it agrees with a person's labels. Three commands make and check those labels:
+
+```mermaid
+flowchart LR
+    S["evals sample-faithfulness<br/>balanced by kind, refusals skipped"] --> F[("evals/calibration/<br/>faithfulness_labels.json")]
+    F --> L["evals label<br/>t / f / n / s / d / q,<br/>saves after each answer"]
+    L --> F
+    F --> C["evals calibrate<br/>judge vs. labels"]
+    C --> T[("faithfulness_judge.toml")]
+    T --> G{"gate open?<br/>27 of 30 agreed,<br/>8+ of each verdict,<br/>same model and labels"}
+```
+
+- `src/drug_rag/evals/faithfulness.py::139` (`kind_of`) sorts a question into a `Kind` (boxed warning, indications, dosing, cautions, two drugs, other) from the drugs and section its case expects, for answer and retrieval cases alike.
+- `src/drug_rag/evals/labeling.py::53` (`balanced_order`) takes one case of each kind in turn, shuffled within a kind by `--seed`; `src/drug_rag/evals/labeling.py::71` (`sample_labels`) answers them in that order until it has `-n` answers that aren't refusals. The judge never sees a refusal, so a label on one would calibrate nothing.
+- `src/drug_rag/evals/labeling.py::229` (`label_answers`) is `drug-rag evals label`: it shows the cited passages, then the answer one sentence per line (`render`, `src/drug_rag/evals/labeling.py::171`), flags numbers and drugs in the answer that no passage has, and writes the file after every answer, so it resumes where you stopped.
+- `src/drug_rag/evals/faithfulness.py::224` (`Calibration.gate_problems`) lists why a calibration can't gate. Besides agreement, it needs at least 8 faithful and 8 unfaithful labels, because with fewer a judge that always gives one verdict could agree on 27 of 30.
 
 ## 8. Tracing and privacy
 

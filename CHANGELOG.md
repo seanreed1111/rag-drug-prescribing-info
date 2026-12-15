@@ -18,6 +18,9 @@ All notable changes to this project will be documented in this file.
 - `Answerer.answer()` returns an `Answered` with the retrieved and cited chunks; calling the `Answerer` still returns the `Answer`.
 - `RetrievedChunk` now carries the chunk text, and eval `ExpectedSource` matching goes through `matches_section`.
 - The default embedding model is `embed-v5.0-pro` (was `embed-v4.0`), so an old `chroma_db/` must be rebuilt: `drug-rag ingest --rebuild`.
+- Faithfulness labels: each item in `evals/calibration/faithfulness_labels.json` now needs `case` and `kind`, so a labels file from before won't load; sample it again. `to_label()` takes the eval `Case` instead of the `Question`.
+- `drug-rag evals sample-faithfulness` takes questions one kind at a time (boxed warning, indications, dosing, cautions, two drugs), shuffled by `--seed`, instead of the first answers in file order, and collects 36 by default (was 30).
+- The faithfulness gate also needs at least 8 faithful and 8 unfaithful labels. `faithfulness_judge.toml` gains `labeled_faithful` and `labeled_unfaithful`, so a file from before won't load; run `drug-rag evals calibrate` again.
 
 ### New
 
@@ -35,6 +38,7 @@ All notable changes to this project will be documented in this file.
 - `drug-rag ask`: answers from retrieved passages only, with citations to label sections, refusals for out-of-scope or personal-advice questions and a not-medical-advice footer. Needs `DRUG_RAG_ANTHROPIC_API_KEY`.
 - Answers eval suite (`drug-rag evals run --suite answers`).
 - Faithfulness eval suite with an LLM judge (`claude-haiku-5-5`), plus `drug-rag evals sample-faithfulness` and `drug-rag evals calibrate`. It gates only after the judge agrees with hand labels on 27 of 30.
+- `drug-rag evals label`: label the sampled answers at the keyboard, with the cited passages shown first, unsupported numbers and drugs flagged, a save after every answer and the faithful/unfaithful count by kind.
 
 ## [0.1.0] — 2026-02-20
 

@@ -11,7 +11,8 @@ drug-rag search "What is the boxed warning for Eliquis?" --drug Eliquis
 drug-rag evals check        offline dataset checks
 drug-rag evals generate     rebuild evals/datasets/generated.yaml from the labels
 drug-rag evals run --suite safety
-drug-rag evals sample-faithfulness   write answers for a person to label
+drug-rag evals sample-faithfulness   write answers for a person to label, balanced by kind
+drug-rag evals label                 label them at the keyboard, one answer at a time
 drug-rag evals calibrate             check the faithfulness judge against those labels
 drug-rag ask "What is the boxed warning for Eliquis?"   needs both keys
 drug-rag serve              HTTP API on 127.0.0.1:8000 (POST /ask, GET /labels)
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from collections import Counter
 
 import structlog
 from pydantic import BaseModel, Field
@@ -38,7 +40,6 @@ from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
 from drug_rag.evals.faithfulness import (
     CALIBRATION,
     LABELS,
-    MIN_AGREED,
     MIN_LABELS,
     Calibration,
     UnlabeledError,
@@ -48,8 +49,8 @@ from drug_rag.evals.faithfulness import (
     labels_sha256,
     load_labels,
     save_labels,
-    to_label,
 )
+from drug_rag.evals.labeling import label_answers, sample_labels
 from drug_rag.evals.suites import (
     Suite,
     Thresholds,
@@ -66,7 +67,7 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.drugs import UnknownDrugError
+from drug_rag.index.drugs import DrugMatcher, UnknownDrugError
 from drug_rag.index.search import Question
 from drug_rag.index.store import EmbeddingModelMismatchError
 from drug_rag import wiring
@@ -374,17 +375,11 @@ class EvalsRun(BaseModel):
             progress=True,
         )
         report.print(include_input=True, include_averages=True, include_reasons=True)
-        calibration = Calibration.load()
-        gates = (
-            calibration is not None
-            and LABELS.exists()
-            and calibration.gates(settings.judge_model, labels_sha256())
-        )
-        if not gates:
+        problems = _calibration_problems(settings.judge_model)
+        if problems:
             print(
-                f"faithfulness is reported, not gated: {CALIBRATION.name} doesn't show "
-                f"{MIN_AGREED} of {MIN_LABELS} agreement for {settings.judge_model} "
-                "on the current labels."
+                f"faithfulness is reported, not gated: {CALIBRATION.name} can't gate "
+                f"because {'; '.join(problems)}."
             )
             return
         problems = failures(report, thresholds)
@@ -393,10 +388,25 @@ class EvalsRun(BaseModel):
         print("faithfulness suite passed its thresholds.")
 
 
-class EvalsSampleFaithfulness(BaseModel):
-    """Answer real questions and write them to evals/calibration for a person to label."""
+def _calibration_problems(judge_model: str) -> list[str]:
+    calibration = Calibration.load()
+    if calibration is None:
+        return ["the judge hasn't been calibrated"]
+    if not LABELS.exists():
+        return [f"{LABELS.name} is missing"]
+    return calibration.gate_problems(judge_model, labels_sha256())
 
-    n: int = Field(default=MIN_LABELS, ge=1, le=200, description="Answers to collect.")
+
+class EvalsSampleFaithfulness(BaseModel):
+    """Answer real questions, one kind of question in turn, and write them for a person to label."""
+
+    n: int = Field(
+        default=MIN_LABELS + 6,
+        ge=1,
+        le=200,
+        description=f"Answers to collect: {MIN_LABELS} for the gate plus a few to drop.",
+    )
+    seed: int = Field(default=0, description="Which questions of each kind come first.")
     overwrite: bool = Field(
         default=False, description="Replace an existing labels file, labels and all."
     )
@@ -406,23 +416,40 @@ class EvalsSampleFaithfulness(BaseModel):
             raise EvalProblemsError(
                 [f"{LABELS} exists; pass --overwrite to replace it and its labels"]
             )
-        settings = get_settings()
-        answerer = wiring.answerer(settings)
+        answerer = wiring.answerer(get_settings())
         cases = faithfulness_cases(
             load_answer_cases(), load_cases(HANDWRITTEN, GENERATED)
         )
-        labels = []
-        for case in cases:
-            answered = await answerer.answer(case.inputs)
-            if answered.answer.refused:
-                continue
-            labels.append(to_label(answered, case.inputs))
-            if len(labels) == self.n:
-                break
-        save_labels(labels)
-        print(
-            f"Wrote {len(labels)} answers to {LABELS}. Set each `faithful` to true or "
-            "false, then run `drug-rag evals calibrate`."
+        sample = await sample_labels(cases, answerer.answer, n=self.n, seed=self.seed)
+        save_labels(sample.labels)
+        mix = Counter(item.kind for item in sample.labels)
+        print(f"Wrote {len(sample.labels)} answers to {LABELS}.")
+        print("By kind: " + ", ".join(f"{k} {n}" for k, n in sorted(mix.items())))
+        if sample.refused:
+            refused = ", ".join(f"{k} {n}" for k, n in sorted(sample.refused.items()))
+            print(f"Refused, so left out: {refused}.")
+        print("Next: `drug-rag evals label`, then `drug-rag evals calibrate`.")
+
+
+class EvalsLabel(BaseModel):
+    """Label the sampled answers at the keyboard; saves after each one, so you can stop any time."""
+
+    revisit: bool = Field(
+        default=False,
+        description="Show answers that already have a label too, to change them.",
+    )
+
+    def cli_cmd(self) -> None:
+        if not LABELS.exists():
+            raise EvalProblemsError(
+                [f"no {LABELS.name}; run `drug-rag evals sample-faithfulness` first"]
+            )
+        label_answers(
+            LABELS,
+            input,
+            print,
+            matcher=DrugMatcher(load_catalog()),
+            revisits_labeled=self.revisit,
         )
 
 
@@ -444,11 +471,8 @@ class EvalsCalibrate(BaseModel):
             labels_sha=labels_sha256(),
         )
         result.save()
-        verdict = (
-            "gates"
-            if result.gates(settings.judge_model, result.labels_sha256)
-            else "doesn't gate yet"
-        )
+        problems = result.gate_problems(settings.judge_model, result.labels_sha256)
+        verdict = "gates" if not problems else f"doesn't gate: {'; '.join(problems)}"
         print(
             f"Judge {settings.judge_model} agreed on {result.agreed} of {result.total}; "
             f"faithfulness {verdict}. Wrote {CALIBRATION}."
@@ -504,6 +528,7 @@ class Evals(BaseModel):
     generate: CliSubCommand[EvalsGenerate]
     run: CliSubCommand[EvalsRun]
     sample_faithfulness: CliSubCommand[EvalsSampleFaithfulness]
+    label: CliSubCommand[EvalsLabel]
     calibrate: CliSubCommand[EvalsCalibrate]
 
     def cli_cmd(self) -> None:

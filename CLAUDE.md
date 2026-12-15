@@ -18,6 +18,7 @@ uv run drug-rag search "question" --drug Eliquis
 uv run drug-rag ask "question"    # needs DRUG_RAG_COHERE_API_KEY and DRUG_RAG_ANTHROPIC_API_KEY
 uv run drug-rag serve             # FastAPI on 127.0.0.1:8000: POST /ask, GET /labels, GET /health
 uv run drug-rag evals check       # offline eval dataset check; `evals run --suite safety` needs the index + key
+uv run drug-rag evals label       # hand-label faithfulness answers from `evals sample-faithfulness`, then `evals calibrate`
 
 # Checks (same as CI)
 uv run pytest -q && uv run ty check && uv run ruff check . && uv run ruff format --check .
