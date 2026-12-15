@@ -6,10 +6,13 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
+    "chromadb>=1.5.9",
+    "cohere>=7.3.2",
     "httpx2>=2.18.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
+    "tenacity>=9.2.1",
 ]
 
 [project.scripts]
@@ -51,7 +54,7 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.ty.src]
-include = ["src", "tests", "packages"]
+include = ["src", "tests"]
 exclude = [".venv", "dist", "build", "*.egg-info"]
 
 [tool.ty.environment]
@@ -60,11 +63,8 @@ python-version = "3.12"
 [tool.ty.rules]
 all = "warn"
 
-[tool.uv.workspace]
-members = ["packages/parser-v1"]
-
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages"]
+testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-m 'not labels'"

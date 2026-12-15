@@ -36,7 +36,7 @@ class ChunkMetadata(BaseModel):
     section_id: str
     loinc_code: str
     kind: SectionKind
-    section_number: str | None
+    section_number: str | None = None
     section_title: str
     is_boxed_warning: bool
     part: int
