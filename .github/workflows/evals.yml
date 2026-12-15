@@ -4,6 +4,7 @@
 # Until that secret exists and data/manifest.json is committed, every step after checkout is skipped
 # and nothing is spent. The Chroma index is cached by manifest and model, so a run only pays to
 # embed labels that changed, plus one query embedding per case.
+# The answers suite also needs DRUG_RAG_ANTHROPIC_API_KEY and runs only nightly or by hand, not on push.
 name: evals
 
 on:
@@ -26,6 +27,7 @@ jobs:
     environment: evals
     env:
       HAS_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY != '' }}
+      HAS_ANSWER_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,3 +72,9 @@ jobs:
         env:
           DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
         run: uv run drug-rag evals run --suite retrieval
+      - name: Answers suite
+        if: (success() || failure()) && github.event_name != 'push' && env.HAS_KEY == 'true' && env.HAS_ANSWER_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        env:
+          DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
+          DRUG_RAG_ANTHROPIC_API_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY }}
+        run: uv run drug-rag evals run --suite answers

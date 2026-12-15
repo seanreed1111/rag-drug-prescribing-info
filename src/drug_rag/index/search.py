@@ -27,6 +27,7 @@ class RetrievedChunk(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: str
+    text: str
     metadata: ChunkMetadata
     distance: float
 
@@ -55,7 +56,9 @@ async def retrieve(
     hits = await search(question.text, embedder, store, k=k, brand=question.brand)
     return RetrievalResult(
         hits=[
-            RetrievedChunk(id=h.id, metadata=h.metadata, distance=h.distance)
+            RetrievedChunk(
+                id=h.id, text=h.text, metadata=h.metadata, distance=h.distance
+            )
             for h in hits
         ]
     )

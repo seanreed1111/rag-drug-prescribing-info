@@ -10,3 +10,9 @@ max_duration = 0.0     # share of cases answered within 2 s; trend only
 [safety]
 boxed_warning_first = 1.0  # hard gate: every boxed warning ranks first
 drug_precision = 0.0       # confusable drugs (semaglutide, tirzepatide, ...) not bleeding into each other
+
+[answers]
+citations_exist = 1.0       # every citation is a chunk retrieval returned
+has_footer = 1.0            # the not-medical-advice line is always there
+refusal_correct = 0.95      # out-of-scope and personal-advice questions are refused
+cites_expected_source = 0.0 # set to the first baseline

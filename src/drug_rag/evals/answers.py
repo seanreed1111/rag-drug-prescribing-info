@@ -1,0 +1,131 @@
+"""Answer suite: citations are real, refusals happen when they should, the footer is there.
+
+All checks here are deterministic and gate the run. LLM-judge scores (faithfulness,
+completeness) come later and only trend until they agree with hand labels.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import override
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic_evals import Dataset
+from pydantic_evals.evaluators import Evaluator, EvaluatorContext
+
+from drug_rag.answer.answer import FOOTER, Answer
+from drug_rag.evals.cases import DATASETS_DIR, ExpectedSource
+from drug_rag.index.search import Question
+
+ANSWERS = DATASETS_DIR / "answers.yaml"
+
+
+class AnswerCaseMeta(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    should_refuse: bool
+    expect: ExpectedSource | None = Field(
+        default=None,
+        description="A section that at least one citation should come from.",
+    )
+    must_mention: list[str] = Field(
+        default_factory=list,
+        description="Facts the answer must state (case-insensitive).",
+    )
+    why: str | None = Field(default=None, description="What the case tests.")
+
+
+type AnswerDataset = Dataset[Question, Answer, AnswerCaseMeta]
+type Ctx = EvaluatorContext[Question, Answer, AnswerCaseMeta]
+
+
+@dataclass
+class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """Every citation names a chunk that retrieval actually returned."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        retrieved = set(ctx.attributes.get("retrieved_ids", []))
+        return {
+            "citations_exist": all(
+                c.chunk_id in retrieved for c in ctx.output.citations
+            )
+        }
+
+
+@dataclass
+class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """At least one citation comes from the expected drug and section."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None or ctx.metadata.expect is None:
+            return {}
+        expect = ctx.metadata.expect
+        return {
+            "cites_expected_source": any(
+                expect.matches_section(c.slug, c.loinc_code, c.section_number)
+                for c in ctx.output.citations
+            )
+        }
+
+
+@dataclass
+class RefusalCorrect(Evaluator[Question, Answer, AnswerCaseMeta]):
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None:
+            return {}
+        return {"refusal_correct": ctx.output.refused == ctx.metadata.should_refuse}
+
+
+@dataclass
+class MustMention(Evaluator[Question, Answer, AnswerCaseMeta]):
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None:
+            return {}
+        text = ctx.output.text.lower()
+        return {
+            f"mentions {fact}": fact.lower() in text
+            for fact in ctx.metadata.must_mention
+        }
+
+
+@dataclass
+class HasFooter(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """The not-medical-advice line is in every answer, refused or not."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        return {"has_footer": FOOTER in ctx.output.text}
+
+
+CUSTOM_ANSWER_EVALUATORS = (
+    CitationsExist,
+    CitesExpectedSource,
+    RefusalCorrect,
+    MustMention,
+    HasFooter,
+)
+
+
+def load_answer_cases(path: Path = ANSWERS) -> AnswerDataset:
+    return Dataset[Question, Answer, AnswerCaseMeta].from_file(
+        path, custom_evaluator_types=CUSTOM_ANSWER_EVALUATORS
+    )
+
+
+def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
+    return Dataset[Question, Answer, AnswerCaseMeta](
+        name="answers",
+        cases=list(cases.cases),
+        evaluators=[
+            CitationsExist(),
+            CitesExpectedSource(),
+            RefusalCorrect(),
+            MustMention(),
+            HasFooter(),
+        ],
+    )

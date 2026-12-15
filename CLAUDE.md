@@ -14,6 +14,7 @@ uv run drug-rag resolve           # suggest set IDs for unpinned labels
 uv run drug-rag download          # SPL XML to data/spl/, versions in data/manifest.json
 uv run drug-rag ingest --dry-run  # parse + chunk, no cost; drop --dry-run to embed (needs DRUG_RAG_COHERE_API_KEY in .env)
 uv run drug-rag search "question" --brand Eliquis
+uv run drug-rag ask "question"    # needs DRUG_RAG_COHERE_API_KEY and DRUG_RAG_ANTHROPIC_API_KEY
 uv run drug-rag evals check       # offline eval dataset check; `evals run --suite safety` needs the index + key
 
 # Checks (same as CI)
@@ -39,7 +40,8 @@ uv sync
 - **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, and the downloader that writes SPL XML plus `data/manifest.json`.
 - **`src/drug_rag/parse/`** — `spl.py` parses SPL XML by LOINC section code (boxed warning, Highlights and Recent Major Changes kept as their own sections); `chunk.py` turns sections into chunks with a `Brand (generic) > section > subsection` header, splitting only above ~1,500 tokens and never inside a table.
 - **`src/drug_rag/index/`** — `Embedder` and `VectorStore` Protocols with Cohere (`embed.py`) and Chroma (`store.py`) implementations, `ingest.py` (skip unchanged labels, drop old versions, completeness check) and `search.py`. `HashingEmbedder` is the free offline embedder for tests.
-- **`src/drug_rag/evals/` and `evals/`** — Pydantic Evals retrieval and safety suites: case models, evaluators (`SourceRank`, `DrugPrecision`, `BoxedWarningFirst`, `RetrievalByCategory`), datasets in `evals/datasets/*.yaml`, gates in `evals/thresholds.toml`. See `evals/README.md`.
+- **`src/drug_rag/answer/`** — `Answerer`: retrieve, then a pydantic-ai agent returns a `Draft` with numbered citations; invented citations are dropped, no valid citation means a refusal, and `FOOTER` is always appended. Tests drive it with `FunctionModel`, never a real model.
+- **`src/drug_rag/evals/` and `evals/`** — Pydantic Evals retrieval and safety suites: case models, evaluators (`SourceRank`, `DrugPrecision`, `BoxedWarningFirst`, `RetrievalByCategory`; answers: `CitationsExist`, `CitesExpectedSource`, `RefusalCorrect`, `MustMention`, `HasFooter`), datasets in `evals/datasets/*.yaml`, gates in `evals/thresholds.toml`. See `evals/README.md`.
 - **`tests/`** — pytest suite for `drug_rag`; no network or API keys needed.
 
 ## Data Sources

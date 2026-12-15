@@ -123,7 +123,7 @@ def check_cases(
             for slug in meta.expect.slugs
             for c in chunks.get(slug, [])
             if meta.expect.matches(
-                RetrievedChunk(id=c.id, metadata=c.metadata, distance=0)
+                RetrievedChunk(id=c.id, text=c.text, metadata=c.metadata, distance=0)
             )
         ]
         downloaded = any(s in chunks for s in meta.expect.slugs)

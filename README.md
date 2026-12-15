@@ -16,6 +16,7 @@ drug-prescribing-info/
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
 ├── data/                      # SPL XML labels (gitignored) and manifest.json
 ├── src/drug_rag/              # drug-rag package and CLI
+│   ├── answer/                # cited answers with pydantic-ai (Answer, Citation, Answerer)
 │   ├── evals/                 # Pydantic Evals case models, evaluators and suites
 │   ├── index/                 # Cohere embedder, Chroma store, ingest and search
 │   ├── parse/                 # SPL XML section parser and chunker
@@ -67,11 +68,26 @@ uv run drug-rag ingest --rebuild   # start over, e.g. after changing DRUG_RAG_EM
 uv run drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
 ```
 
-Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; other errors stop the run. `search` returns the closest chunks with their drug, section, set ID and label version. It doesn't generate an answer.
+Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; other errors stop the run. `search` returns the closest chunks with their drug, section, set ID and label version.
+
+## Asking a question
+
+`drug-rag ask` retrieves the top passages and has Claude (`claude-sonnet-5-5` by default, through pydantic-ai) answer from them alone. The answer is a typed `Answer(text, citations, refused)`:
+
+- Every citation points at a retrieved chunk: drug, set ID, label version, LOINC section code and section number. Citations the model makes up are dropped, and an answer with no valid citation becomes a refusal.
+- It refuses when the passages don't answer the question, when the drug isn't one of the 50, and when the question asks for advice about someone's own care.
+- A boxed warning in the passages is mentioned first.
+- Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
+
+```bash
+uv run drug-rag ask "What is the boxed warning for Eliquis?"   # needs both keys in .env
+```
+
+Question text isn't logged.
 
 ## Evals
 
-Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. See [`evals/README.md`](evals/README.md).
+Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. The answers suite checks that citations are real, refusals happen when they should, key facts are mentioned and the footer is always there. See [`evals/README.md`](evals/README.md).
 
 ## Date Collected
 
