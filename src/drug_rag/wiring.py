@@ -7,10 +7,12 @@ same way. Each function raises MissingApiKeyError when the key it needs isn't se
 from __future__ import annotations
 
 import cohere
+from anthropic import AsyncAnthropic
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
 from drug_rag.answer.answer import Answerer
+from drug_rag.answer.citing import AnthropicCitingModel
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.embed import CohereEmbedder
 from drug_rag.index.rerank import CohereReranker
@@ -74,11 +76,18 @@ def answerer(settings: Settings) -> Answerer:
         raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
     return Answerer(
         retriever(settings, k=settings.answer_passages),
-        anthropic_model(settings, settings.answer_model),
+        AnthropicCitingModel(
+            AsyncAnthropic(
+                api_key=settings.anthropic_api_key.get_secret_value(),
+                timeout=settings.http_timeout_seconds,
+            ),
+            model=settings.answer_model,
+        ),
     )
 
 
 def anthropic_model(settings: Settings, model: str) -> AnthropicModel:
+    """A pydantic-ai model, for the faithfulness judge. Answers use ``answerer``."""
     if settings.anthropic_api_key is None:
         raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
     return AnthropicModel(

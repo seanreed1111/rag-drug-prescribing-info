@@ -34,6 +34,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from drug_rag.answer.answer import FOOTER, Answer
 from drug_rag.evals.answers import load_answer_cases
 from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
 from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
@@ -481,6 +482,25 @@ class EvalsCalibrate(BaseModel):
             print(f"- disagreed: {question}")
 
 
+def render_answer(answer: Answer) -> str:
+    """The answer with [n] after each sentence, then each source with its quote."""
+    if answer.refused:
+        return answer.text
+    numbers = {c: n for n, c in enumerate(answer.citations, start=1)}
+    lines = [
+        " ".join([s.text, *(f"[{numbers[c]}]" for c in s.citations)])
+        for s in answer.sentences
+    ]
+    lines += ["", FOOTER, ""]
+    for c, n in numbers.items():
+        lines.append(
+            f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version}, "
+            f"effective {c.effective_date}) {c.dailymed_url}"
+        )
+        lines += [f"    {line}" for line in c.quote.splitlines()]
+    return "\n".join(lines)
+
+
 class Ask(BaseModel):
     """Answer a question from the labels, with citations. Not medical advice."""
 
@@ -493,9 +513,7 @@ class Ask(BaseModel):
         answer = await wiring.answerer(get_settings())(
             Question(text=self.question, drug=self.drug)
         )
-        print(answer.text)
-        for n, c in enumerate(answer.citations, start=1):
-            print(f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version})")
+        print(render_answer(answer))
 
 
 class Serve(BaseModel):

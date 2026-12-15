@@ -1,4 +1,4 @@
-"""Answer suite: citations are real, refusals happen when they should, the footer is there.
+"""Answer suite: citations and quotes are real, refusals happen when they should, the footer is there.
 
 All checks here are deterministic and gate the run. The LLM-judged faithfulness
 suite is in faithfulness.py and only gates once the judge agrees with hand labels.
@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_evals import Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 
-from drug_rag.answer.answer import FOOTER, Answer
+from drug_rag.answer.answer import FOOTER, Answer, dailymed_url
 from drug_rag.evals.cases import DATASETS_DIR, ExpectedSource
 from drug_rag.index.search import Question
 
@@ -42,7 +42,7 @@ type Ctx = EvaluatorContext[Question, Answer, AnswerCaseMeta]
 
 @dataclass
 class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
-    """Every citation names a chunk that retrieval actually returned."""
+    """Every citation, in every sentence, names a chunk that retrieval actually returned."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
@@ -50,6 +50,36 @@ class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
         return {
             "citations_exist": all(
                 c.chunk_id in retrieved for c in ctx.output.citations
+            )
+        }
+
+
+@dataclass
+class QuoteInChunk(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """Every quoted paragraph is in the text of the chunk it cites."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        raw = ctx.attributes.get("cited_passages") or {}
+        passages = {str(k): str(v) for k, v in dict(raw).items()}
+        return {
+            "quote_in_chunk": all(
+                c.chunk_id in passages
+                and all(p in passages[c.chunk_id] for p in c.quote.split("\n\n"))
+                for c in ctx.output.citations
+            )
+        }
+
+
+@dataclass
+class CitationLinkValid(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """Every DailyMed link is built from the citation's own set ID."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        return {
+            "citation_link_valid": all(
+                c.dailymed_url == dailymed_url(c.set_id) for c in ctx.output.citations
             )
         }
 
@@ -104,6 +134,8 @@ class HasFooter(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 CUSTOM_ANSWER_EVALUATORS = (
     CitationsExist,
+    QuoteInChunk,
+    CitationLinkValid,
     CitesExpectedSource,
     RefusalCorrect,
     MustMention,
@@ -123,6 +155,8 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
         cases=list(cases.cases),
         evaluators=[
             CitationsExist(),
+            QuoteInChunk(),
+            CitationLinkValid(),
             CitesExpectedSource(),
             RefusalCorrect(),
             MustMention(),

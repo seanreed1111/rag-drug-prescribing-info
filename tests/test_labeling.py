@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -11,7 +11,8 @@ from pydantic_evals import Case
 from pydantic_settings import CliApp
 
 from drug_rag import cli
-from drug_rag.answer.answer import Answer, Draft
+from drug_rag.answer.answer import Answer
+from drug_rag.answer.citing import Reply, Source, Span
 from drug_rag.evals.answers import AnswerCaseMeta
 from drug_rag.evals.cases import DOSAGE, INDICATIONS, ExpectedSource
 from drug_rag.evals.faithfulness import (
@@ -36,7 +37,7 @@ from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import Catalog
-from tests.test_answer import _answerer, scripted
+from tests.fakes import ScriptedModel, answer, make_answerer, refuse
 
 type AnswerCase = Case[Question, Answer, AnswerCaseMeta]
 
@@ -122,12 +123,12 @@ def test_balanced_order_is_repeatable_and_seeded() -> None:
 async def test_sample_labels_balances_and_skips_refusals(
     settings: Settings, examplol_xml: bytes
 ) -> None:
-    def model(prompt: str) -> Draft:
-        if "refuse" in prompt:
-            return Draft(text="", refused=True, refusal_reason="Not in the passages.")
-        return Draft(text="Examplol is a tablet.", cited=[1])
+    def model(sources: Sequence[Source], question: str) -> Reply:
+        if "refuse" in question:
+            return refuse("Not in the passages.")
+        return answer(("Examplol is a tablet.", Span(0, 0, 1)))
 
-    answerer = await _answerer(settings, examplol_xml, scripted(model))
+    answerer = await make_answerer(settings, examplol_xml, ScriptedModel(model))
     cases = [_case(f"ind{i}", Kind.INDICATIONS) for i in range(6)]
     cases += [_case("dose-refuse", Kind.DOSING, "Please refuse this dose question?")]
     cases += [_case("dose", Kind.DOSING), _case("bw", Kind.BOXED_WARNING)]
