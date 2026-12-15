@@ -7,7 +7,7 @@
 # slug:    file stem used for data/spl/<slug>.xml and chunk ids
 # brand:   brand name as it appears in the label title
 # generic: generic name(s), used as a second search term and in chunk headers
-# rank:    position in top_50_drugs.md
+# rank:    position in top_50_drugs.md (2024 sales); reference only, not in chunks
 # set_id:  DailyMed SPL set ID (UUID); absent until reviewed
 
 [[label]]
@@ -20,13 +20,13 @@ rank = 1
 slug = "ozempic"
 brand = "Ozempic"
 generic = "semaglutide"
-rank = 2
+rank = 3
 
 [[label]]
 slug = "mounjaro"
 brand = "Mounjaro"
 generic = "tirzepatide"
-rank = 3
+rank = 9
 
 [[label]]
 slug = "dupixent"
@@ -38,133 +38,133 @@ rank = 4
 slug = "skyrizi"
 brand = "Skyrizi"
 generic = "risankizumab-rzaa"
-rank = 5
+rank = 7
 
 [[label]]
 slug = "eliquis"
 brand = "Eliquis"
 generic = "apixaban"
-rank = 6
+rank = 2
 
 [[label]]
 slug = "darzalex"
 brand = "Darzalex"
 generic = "daratumumab"
-rank = 7
+rank = 8
 
 [[label]]
 slug = "zepbound"
 brand = "Zepbound"
 generic = "tirzepatide"
-rank = 8
+rank = 35
 
 [[label]]
 slug = "wegovy"
 brand = "Wegovy"
 generic = "semaglutide"
-rank = 9
+rank = 16
 
 [[label]]
 slug = "opdivo"
 brand = "Opdivo"
 generic = "nivolumab"
-rank = 10
+rank = 13
 
 [[label]]
 slug = "jardiance"
 brand = "Jardiance"
 generic = "empagliflozin"
-rank = 11
+rank = 6
 
 [[label]]
 slug = "entresto"
 brand = "Entresto"
 generic = "sacubitril/valsartan"
-rank = 12
+rank = 17
 
 [[label]]
 slug = "farxiga"
 brand = "Farxiga"
 generic = "dapagliflozin"
-rank = 13
+rank = 19
 
 [[label]]
 slug = "ocrevus"
 brand = "Ocrevus"
 generic = "ocrelizumab"
-rank = 14
+rank = 20
 
 [[label]]
 slug = "rinvoq"
 brand = "Rinvoq"
 generic = "upadacitinib"
-rank = 15
+rank = 24
 
 [[label]]
 slug = "tagrisso"
 brand = "Tagrisso"
 generic = "osimertinib"
-rank = 16
+rank = 21
 
 [[label]]
 slug = "stelara"
 brand = "Stelara"
 generic = "ustekinumab"
-rank = 17
+rank = 10
 
 [[label]]
 slug = "cosentyx"
 brand = "Cosentyx"
 generic = "secukinumab"
-rank = 18
+rank = 23
 
 [[label]]
 slug = "prevnar"
 brand = "Prevnar 20"
 generic = "pneumococcal 20-valent conjugate vaccine"
-rank = 19
+rank = 22
 
 [[label]]
 slug = "verzenio"
 brand = "Verzenio"
 generic = "abemaciclib"
-rank = 20
+rank = 30
 
 [[label]]
 slug = "biktarvy"
 brand = "Biktarvy"
 generic = "bictegravir/emtricitabine/tenofovir alafenamide"
-rank = 21
+rank = 5
 
 [[label]]
 slug = "trikafta"
 brand = "Trikafta"
 generic = "elexacaftor/tezacaftor/ivacaftor"
-rank = 22
+rank = 11
 
 [[label]]
 slug = "eylea"
 brand = "Eylea"
 generic = "aflibercept"
-rank = 23
+rank = 12
 
 [[label]]
 slug = "humira"
 brand = "Humira"
 generic = "adalimumab"
-rank = 24
+rank = 14
 
 [[label]]
 slug = "gardasil"
 brand = "Gardasil 9"
 generic = "human papillomavirus 9-valent vaccine"
-rank = 25
+rank = 15
 
 [[label]]
 slug = "comirnaty"
 brand = "Comirnaty"
 generic = "COVID-19 vaccine, mRNA"
-rank = 26
+rank = 18
 
 [[label]]
 slug = "xarelto"
@@ -176,49 +176,49 @@ rank = 27
 slug = "revlimid"
 brand = "Revlimid"
 generic = "lenalidomide"
-rank = 28
+rank = 25
 
 [[label]]
 slug = "paxlovid"
 brand = "Paxlovid"
 generic = "nirmatrelvir/ritonavir"
-rank = 29
+rank = 26
 
 [[label]]
 slug = "vyndaqel"
 brand = "Vyndaqel"
 generic = "tafamidis"
-rank = 30
+rank = 28
 
 [[label]]
 slug = "xtandi"
 brand = "Xtandi"
 generic = "enzalutamide"
-rank = 31
+rank = 29
 
 [[label]]
 slug = "entyvio"
 brand = "Entyvio"
 generic = "vedolizumab"
-rank = 32
+rank = 31
 
 [[label]]
 slug = "trulicity"
 brand = "Trulicity"
 generic = "dulaglutide"
-rank = 33
+rank = 32
 
 [[label]]
 slug = "hemlibra"
 brand = "Hemlibra"
 generic = "emicizumab-kxwh"
-rank = 34
+rank = 33
 
 [[label]]
 slug = "lynparza"
 brand = "Lynparza"
 generic = "olaparib"
-rank = 35
+rank = 34
 
 [[label]]
 slug = "imfinzi"

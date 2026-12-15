@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing information for the top 50 best-selling drugs in the United States. Labels are downloaded from DailyMed as SPL XML (`drug-rag download`, pinned set IDs in `src/drug_rag/sources/labels.toml`); the repo holds no label files. Don't add PDFs or downloaded XML to git.
+RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing information for 50 of the best-selling drugs (by 2024 sales) with US labels. Labels are downloaded from DailyMed as SPL XML (`drug-rag download`, pinned set IDs in `src/drug_rag/sources/labels.toml`); the repo holds no label files. Don't add PDFs or downloaded XML to git.
 
 ## Key Commands
 
@@ -35,7 +35,7 @@ uv sync
 
 ## Architecture
 
-- **`top_50_drugs.md`** — Reference table mapping rank, brand/generic names, manufacturers, sales figures, and indications
+- **`top_50_drugs.md`** — reference table of the 50 drugs ranked by full-year 2024 sales, with brand/generic names, makers and indications. Keep sales and rank out of chunks and their metadata.
 - **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, the downloader that writes SPL XML plus `data/manifest.json`, and `refresh.py` (`check_freshness` against a `VersionSource`: DailyMed, or `OpenFdaClient` in `openfda.py` when `DRUG_RAG_USES_OPENFDA_SOURCE=true`).
 - **`src/drug_rag/parse/`** — `spl.py` parses SPL XML by LOINC section code (boxed warning, Highlights and Recent Major Changes kept as their own sections); `chunk.py` turns sections into chunks with a `Brand (generic) > section > subsection` header, splitting only above ~1,500 tokens and never inside a table.
 - **`src/drug_rag/index/`** — `Embedder` and `VectorStore` Protocols with Cohere (`embed.py`) and Chroma (`store.py`) implementations, `ingest.py` (skip unchanged labels, drop old versions, completeness check) `drugs.py` (`DrugMatcher`: which indexed drugs a question names), `rerank.py` (`Reranker` Protocol, `CohereReranker`) and `search.py` (`retrieve`: drug filter, vector search for candidates, rerank to k). `HashingEmbedder` is the free offline embedder for tests.
@@ -48,6 +48,6 @@ uv sync
 
 ## Data Sources
 
-- Drug rankings/sales: Drug Discovery Trends (H1 2025 + 2024 annual)
+- Drug rankings/sales: Drug Discovery Trends 2024 annual (Zepbound from Eli Lilly's 2024 results)
 - Drug indications: Xtalks
 - Prescribing info PDFs: DailyMed (NIH/NLM)
