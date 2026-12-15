@@ -33,6 +33,13 @@ class Settings(BaseSettings):
         default="https://dailymed.nlm.nih.gov/dailymed/services/v2",
         description="DailyMed web services root.",
     )
+    uses_openfda_source: bool = Field(
+        default=False,
+        description="Ask openFDA, not DailyMed, which label version is current in `drug-rag refresh`.",
+    )
+    openfda_base_url: str = Field(
+        default="https://api.fda.gov", description="openFDA API root."
+    )
     download_concurrency: int = Field(
         default=4,
         ge=1,

@@ -4,6 +4,7 @@ drug-rag resolve            suggest set IDs for unpinned labels
 drug-rag resolve --write    also pin the suggestions that have one clear match
 drug-rag download           fetch every pinned label as SPL XML
 drug-rag download --only eliquis,keytruda
+drug-rag refresh            which labels have a newer version (--apply downloads and re-indexes them)
 drug-rag ingest --dry-run   parse and chunk every label, no embedding cost
 drug-rag ingest             embed and index (needs DRUG_RAG_COHERE_API_KEY in .env)
 drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
@@ -84,6 +85,8 @@ from drug_rag.sources.download import (
     download_labels,
 )
 from drug_rag.sources.manifest import Manifest
+from drug_rag.sources.openfda import OpenFdaClient
+from drug_rag.sources.refresh import Freshness, check_freshness
 from drug_rag.sources.resolve import is_confident, suggest
 
 log = structlog.get_logger(__name__)
@@ -231,6 +234,70 @@ class Download(BaseModel):
                 load_catalog(), settings, client, only=frozenset(self.only)
             )
         print(f"{len(manifest.entries)} labels in {settings.manifest_path}")
+
+
+class Refresh(BaseModel):
+    """Find labels with a newer published version; with --apply, download and re-index just those."""
+
+    apply: bool = Field(
+        default=False,
+        description="Download the newer versions and re-embed them (costs Cohere calls).",
+    )
+
+    async def cli_cmd(self) -> None:
+        settings = get_settings()
+        catalog = load_catalog()
+        manifest = Manifest.load(settings.manifest_path)
+        if settings.uses_openfda_source:
+            source_name = "openFDA"
+            source = OpenFdaClient(
+                settings.openfda_base_url,
+                timeout_seconds=settings.http_timeout_seconds,
+            )
+        else:
+            source_name = "DailyMed"
+            source = _client()
+        async with source:
+            results = await check_freshness(
+                catalog,
+                manifest,
+                source,
+                concurrency=settings.download_concurrency,
+            )
+        for r in sorted(results, key=lambda r: (r.status != Freshness.CURRENT, r.slug)):
+            if r.status is Freshness.CURRENT:
+                continue
+            latest = (
+                f"v{r.latest.version} ({r.latest.effective_date})"
+                if r.latest is not None
+                else "not found"
+            )
+            have = f"v{r.have}" if r.have is not None else "not downloaded"
+            print(f"{r.status:8} {r.slug}: have {have}, {source_name} has {latest}")
+        todo = sorted(r.slug for r in results if r.needs_download)
+        current = sum(r.status is Freshness.CURRENT for r in results)
+        print(f"{current} current, {len(todo)} to download, per {source_name}.")
+        if not todo or not self.apply:
+            if todo:
+                print("Run `drug-rag refresh --apply` to download and re-index them.")
+            return
+        embedder = _embedder(settings)  # fail on a missing key before downloading
+        async with _client() as client:
+            manifest = await download_labels(
+                catalog, settings, client, only=frozenset(todo)
+            )
+        report = await ingest(
+            catalog,
+            manifest,
+            settings,
+            embedder,
+            _store(settings),
+            only=frozenset(todo),
+        )
+        print(
+            f"Re-embedded {sum(report.embedded.values())} chunks from "
+            f"{len(report.embedded)} labels."
+        )
 
 
 class Ingest(BaseModel):
@@ -513,6 +580,7 @@ class DrugRag(BaseSettings):
 
     resolve: CliSubCommand[Resolve]
     download: CliSubCommand[Download]
+    refresh: CliSubCommand[Refresh]
     ingest: CliSubCommand[Ingest]
     search: CliSubCommand[Search]
     ask: CliSubCommand[Ask]
