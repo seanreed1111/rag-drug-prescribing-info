@@ -44,7 +44,7 @@ jobs:
           enable-cache: false
       - name: Sync locked dependencies
         if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
-        run: uv sync --locked --all-packages
+        run: uv sync --locked
       - name: Restore the index
         if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -19,8 +19,9 @@ drug-prescribing-info/
 │   └── sources/               # labels.toml, DailyMed client, downloader
 ├── tests/                     # drug-rag tests (no network, no keys)
 ├── evals/                     # eval datasets, thresholds.toml, how to run them
-├── plan/                      # Implementation plans and design docs
-└── thoughts/                  # Research notes and exploratory docs
+├── docs/                      # architecture.md: how the pipeline fits together
+├── plan/                      # Feb 2026 plans for the old PDF pipeline (historical)
+└── thoughts/                  # Feb 2026 research notes (historical)
 ```
 
 ## Data Contents
@@ -42,7 +43,7 @@ drug-prescribing-info/
 Labels come from DailyMed as SPL XML, the structured format FDA publishes, not PDFs. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`, so a download never takes whichever label a search happens to return first.
 
 ```bash
-uv sync --all-packages
+uv sync
 uv run drug-rag resolve          # suggest set IDs for labels that have none
 uv run drug-rag resolve --write  # also pin the suggestions with one clear match; review the diff
 uv run drug-rag download         # fetch every pinned label to data/spl/ and update data/manifest.json
@@ -131,4 +132,4 @@ Retrieval and safety suites in Pydantic Evals check that the right drug and sect
 
 ## Date Collected
 
-February 2026
+The drug list and sales are from 2024 reporting, collected February 2026. Label versions and dates are whatever `drug-rag download` fetched; see `data/manifest.json`.

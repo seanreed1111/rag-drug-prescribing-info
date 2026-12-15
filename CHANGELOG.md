@@ -21,6 +21,9 @@ All notable changes to this project will be documented in this file.
 
 ### New
 
+- `docs/architecture.md`: the pipeline with mermaid diagrams and `file::line` references.
+- `.claude/settings.local.json` files are no longer tracked; each machine keeps its own.
+
 - `drug-rag serve`: an async FastAPI app with `POST /ask`, `GET /labels` and `GET /health`, on 127.0.0.1 by default.
 - An empty key in `.env` (`DRUG_RAG_COHERE_API_KEY=`) now counts as unset instead of an empty key.
 - `drug-rag refresh` lists labels with a newer published version (or never downloaded); `--apply` downloads and re-embeds only those. Versions come from DailyMed, or openFDA with `DRUG_RAG_USES_OPENFDA_SOURCE=true`.
