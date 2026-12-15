@@ -83,6 +83,8 @@ def answerer(settings: Settings) -> Answerer:
             ),
             model=settings.answer_model,
         ),
+        drugs=DrugMatcher(load_catalog()),
+        skips_checks=settings.skips_answer_checks,
     )
 
 

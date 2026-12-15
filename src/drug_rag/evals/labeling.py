@@ -26,6 +26,7 @@ from pathlib import Path
 from pydantic_evals import Case
 
 from drug_rag.answer.answer import Answer, Answered
+from drug_rag.answer.checks import unsupported_drugs, unsupported_numbers
 from drug_rag.evals.answers import AnswerCaseMeta
 from drug_rag.evals.faithfulness import (
     MIN_EACH_VERDICT,
@@ -84,8 +85,6 @@ async def sample_labels(
     return sample
 
 
-_CITATION_MARK = re.compile(r"\[\d+(?:\s*,\s*\d+)*\]")
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
 
 
@@ -93,25 +92,6 @@ def sentences(text: str) -> list[str]:
     """The answer one sentence or list item per entry."""
     lines = (line.strip() for line in text.splitlines())
     return [s for line in lines if line for s in _SENTENCE_END.split(line)]
-
-
-def _numbers(text: str) -> list[str]:
-    found = (m.replace(",", "") for m in _NUMBER.findall(_CITATION_MARK.sub("", text)))
-    return list(dict.fromkeys(n.rstrip(".") for n in found))
-
-
-def unsupported_numbers(answer: str, passages: dict[str, str]) -> list[str]:
-    """Numbers in the answer, in order, that appear in none of the passages."""
-    have = set(_numbers("\n".join(passages.values())))
-    return [n for n in _numbers(answer) if n not in have]
-
-
-def unsupported_drugs(
-    answer: str, passages: dict[str, str], matcher: DrugMatcher
-) -> list[str]:
-    """Drugs the answer names that none of the passages name."""
-    have = matcher.mentioned("\n".join(passages.values()))
-    return sorted(matcher.mentioned(answer) - have)
 
 
 @dataclass(frozen=True)

@@ -64,8 +64,20 @@ class Reply:
 
 class CitingModel(Protocol):
     async def __call__(
-        self, *, instructions: str, sources: Sequence[Source], question: str
-    ) -> Reply: ...
+        self,
+        *,
+        instructions: str,
+        sources: Sequence[Source],
+        question: str,
+        feedback: str | None = None,
+    ) -> Reply:
+        """Answer from the sources. ``feedback`` says what was wrong with the last answer."""
+        ...
+
+
+def user_text(question: str, feedback: str | None) -> str:
+    text = f"Question: {question}"
+    return text if feedback is None else f"{text}\n\n{feedback}"
 
 
 def search_results(sources: Sequence[Source]) -> list[BetaSearchResultBlockParam]:
@@ -121,7 +133,12 @@ class AnthropicCitingModel:
         self._model = model
 
     async def __call__(
-        self, *, instructions: str, sources: Sequence[Source], question: str
+        self,
+        *,
+        instructions: str,
+        sources: Sequence[Source],
+        question: str,
+        feedback: str | None = None,
     ) -> Reply:
         response = await self._client.beta.messages.create(
             model=self._model,
@@ -132,7 +149,9 @@ class AnthropicCitingModel:
                     "role": "user",
                     "content": [
                         *search_results(sources),
-                        BetaTextBlockParam(type="text", text=f"Question: {question}"),
+                        BetaTextBlockParam(
+                            type="text", text=user_text(question, feedback)
+                        ),
                     ],
                 }
             ],

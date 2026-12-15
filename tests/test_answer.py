@@ -76,7 +76,9 @@ async def test_citations_attach_to_the_sentences_they_cover(
             ". It has no citation.",
         )
 
-    answerer = await make_answerer(settings, examplol_xml, ScriptedModel(two_sentences))
+    answerer = await make_answerer(
+        settings, examplol_xml, ScriptedModel(two_sentences), skips_checks=True
+    )
     got = await answerer(Question(text="What is the boxed warning for Examplol?"))
     assert [s.text for s in got.sentences] == [
         "Examplol has a boxed warning.",
@@ -305,6 +307,11 @@ async def test_answer_suite_scores_citations_quotes_refusals_and_footer(
         "citations_exist": 1.0,
         "quote_in_chunk": 1.0,
         "citation_link_valid": 1.0,
+        "sentences_cited": 1.0,
+        "numbers_supported": 1.0,
+        "drugs_supported": 1.0,
+        "boxed_warning_cited": 1.0,
+        "passes_checks_first_try": 1.0,
         "cites_expected_source": 1.0,
         "refusal_correct": 1.0,
         "mentions hematoma": 1.0,

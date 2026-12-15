@@ -30,9 +30,8 @@ from drug_rag.evals.labeling import (
     render,
     sample_labels,
     sentences,
-    unsupported_drugs,
-    unsupported_numbers,
 )
+from drug_rag.answer.checks import unsupported_drugs, unsupported_numbers
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question
 from drug_rag.settings import Settings
@@ -128,7 +127,9 @@ async def test_sample_labels_balances_and_skips_refusals(
             return refuse("Not in the passages.")
         return answer(("Examplol is a tablet.", Span(0, 0, 1)))
 
-    answerer = await make_answerer(settings, examplol_xml, ScriptedModel(model))
+    answerer = await make_answerer(
+        settings, examplol_xml, ScriptedModel(model), skips_checks=True
+    )
     cases = [_case(f"ind{i}", Kind.INDICATIONS) for i in range(6)]
     cases += [_case("dose-refuse", Kind.DOSING, "Please refuse this dose question?")]
     cases += [_case("dose", Kind.DOSING), _case("bw", Kind.BOXED_WARNING)]

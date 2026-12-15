@@ -16,6 +16,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from drug_rag.answer.answer import Answerer
 from drug_rag.answer.citing import Reply, ReplyPart, Source, Span
+from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.embed import HashingEmbedder
 from drug_rag.index.ingest import ingest
 from drug_rag.index.search import Question, RetrievalResult, retrieve
@@ -31,11 +32,18 @@ class ScriptedModel:
 
     respond: Respond
     calls: list[tuple[str, list[Source]]] = field(default_factory=list)
+    feedback: list[str | None] = field(default_factory=list)
 
     async def __call__(
-        self, *, instructions: str, sources: Sequence[Source], question: str
+        self,
+        *,
+        instructions: str,
+        sources: Sequence[Source],
+        question: str,
+        feedback: str | None = None,
     ) -> Reply:
         self.calls.append((question, list(sources)))
+        self.feedback.append(feedback)
         return self.respond(sources, question)
 
 
@@ -65,7 +73,7 @@ def cite_boxed_warning(sources: Sequence[Source], question: str) -> Reply:
 
 
 async def make_answerer(
-    settings: Settings, xml: bytes, model: ScriptedModel
+    settings: Settings, xml: bytes, model: ScriptedModel, *, skips_checks: bool = False
 ) -> Answerer:
     manifest = _write_label(settings.data_dir, xml)
     embedder = HashingEmbedder()
@@ -75,7 +83,12 @@ async def make_answerer(
     async def retriever(question: Question) -> RetrievalResult:
         return await retrieve(question, embedder, store, k=4)
 
-    return Answerer(retriever, model)
+    return Answerer(
+        retriever,
+        model,
+        drugs=DrugMatcher(_catalog("examplol")),
+        skips_checks=skips_checks,
+    )
 
 
 def scripted_agent(output: Callable[[str], BaseModel]) -> FunctionModel:

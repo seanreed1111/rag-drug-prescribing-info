@@ -82,6 +82,10 @@ class Settings(BaseSettings):
     answer_passages: int = Field(
         default=6, ge=1, le=20, description="Label passages given to the answer model."
     )
+    skips_answer_checks: bool = Field(
+        default=False,
+        description="Return answers that fail the citation checks instead of retrying once and refusing. For debugging only.",
+    )
     judge_model: str = Field(
         default="claude-haiku-5-5",
         description="Anthropic model that judges answer faithfulness in evals.",
