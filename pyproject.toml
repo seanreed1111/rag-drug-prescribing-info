@@ -67,3 +67,7 @@ members = ["packages/parser-v1"]
 testpaths = ["tests", "packages"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+addopts = "-m 'not labels'"
+markers = [
+    "labels: golden tests on the real DailyMed labels in data/spl (run `drug-rag download` first)",
+]
