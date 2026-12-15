@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 ### Breaking
 
+- The 50 PDFs in `prescribing_info/` (78 MB) are removed from the repo; get labels with `drug-rag download`. History was not rewritten, so old commits still have them. For a smaller clone use `git clone --filter=blob:none`.
 - The PDF pipeline (`packages/parser-v1`, LlamaIndex, `ingest_pdfs.py`, `query.py`) is gone. Labels come from DailyMed SPL XML and are indexed with `drug-rag ingest`; search with `drug-rag search`.
 - The Cohere key is now `DRUG_RAG_COHERE_API_KEY` (was `COHERE_API_KEY`), read from `.env`.
 - `Question.brand` is now `Question.drug` and takes a brand or a generic; `search --brand` is now `search --drug`. An unknown drug is an error.
