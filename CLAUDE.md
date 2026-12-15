@@ -12,9 +12,11 @@ RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing informa
 # Labels: pinned set IDs in src/drug_rag/sources/labels.toml
 uv run drug-rag resolve           # suggest set IDs for unpinned labels
 uv run drug-rag download          # SPL XML to data/spl/, versions in data/manifest.json
+uv run drug-rag refresh           # labels with a newer version; --apply downloads and re-embeds them
 uv run drug-rag ingest --dry-run  # parse + chunk, no cost; drop --dry-run to embed (needs DRUG_RAG_COHERE_API_KEY in .env)
 uv run drug-rag search "question" --drug Eliquis
 uv run drug-rag ask "question"    # needs DRUG_RAG_COHERE_API_KEY and DRUG_RAG_ANTHROPIC_API_KEY
+uv run drug-rag serve             # FastAPI on 127.0.0.1:8000: POST /ask, GET /labels, GET /health
 uv run drug-rag evals check       # offline eval dataset check; `evals run --suite safety` needs the index + key
 
 # Checks (same as CI)
@@ -35,6 +37,9 @@ uv sync
 
 ## Architecture
 
+See `docs/architecture.md` for the pipeline with diagrams and `file::line` references. `plan/` and `thoughts/` describe the removed PDF pipeline and are historical only; don't follow their paths or commands.
+
+
 - **`top_50_drugs.md`** — reference table of the 50 drugs ranked by full-year 2024 sales, with brand/generic names, makers and indications. Keep sales and rank out of chunks and their metadata.
 - **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, the downloader that writes SPL XML plus `data/manifest.json`, and `refresh.py` (`check_freshness` against a `VersionSource`: DailyMed, or `OpenFdaClient` in `openfda.py` when `DRUG_RAG_USES_OPENFDA_SOURCE=true`).
 - **`src/drug_rag/parse/`** — `spl.py` parses SPL XML by LOINC section code (boxed warning, Highlights and Recent Major Changes kept as their own sections); `chunk.py` turns sections into chunks with a `Brand (generic) > section > subsection` header, splitting only above ~1,500 tokens and never inside a table.
@@ -50,4 +55,4 @@ uv sync
 
 - Drug rankings/sales: Drug Discovery Trends 2024 annual (Zepbound from Eli Lilly's 2024 results)
 - Drug indications: Xtalks
-- Prescribing info PDFs: DailyMed (NIH/NLM)
+- Prescribing information: DailyMed (NIH/NLM) SPL XML; versions from DailyMed or openFDA

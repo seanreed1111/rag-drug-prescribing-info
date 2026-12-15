@@ -26,7 +26,7 @@ jobs:
           version: "0.13.15"
           enable-cache: false
       - name: Sync locked dependencies
-        run: uv sync --locked --all-packages
+        run: uv sync --locked
       - name: ty
         run: uv run ty check --output-format github
       - name: pytest
@@ -50,7 +50,7 @@ jobs:
           enable-cache: false
       - name: Sync locked dependencies
         if: hashFiles('data/manifest.json') != ''
-        run: uv sync --locked --all-packages
+        run: uv sync --locked
       - name: Download pinned labels
         if: hashFiles('data/manifest.json') != ''
         run: uv run drug-rag download

@@ -1,0 +1,113 @@
+# Architecture
+
+How drug-rag gets FDA labels, indexes them and answers questions from them.
+
+## Contents
+
+- [Pipeline at a glance](#pipeline-at-a-glance)
+- [1. Labels: pin, download, refresh](#1-labels-pin-download-refresh)
+- [2. Parse and chunk](#2-parse-and-chunk)
+- [3. Index](#3-index)
+- [4. Retrieve](#4-retrieve)
+- [5. Answer](#5-answer)
+- [6. Entry points: CLI and API](#6-entry-points-cli-and-api)
+- [7. Evals](#7-evals)
+- [8. Tracing and privacy](#8-tracing-and-privacy)
+- [9. CI](#9-ci)
+- [What costs money](#what-costs-money)
+
+## Pipeline at a glance
+
+```mermaid
+flowchart LR
+    T[labels.toml<br/>pinned set IDs] --> D[download<br/>DailyMed SPL XML]
+    D --> M[(data/spl/ +<br/>manifest.json)]
+    R[refresh<br/>DailyMed or openFDA] -. newer versions .-> D
+    M --> P[parse by LOINC section]
+    P --> C[chunk by section]
+    C --> E[Cohere embed]
+    E --> V[(Chroma<br/>chroma_db/)]
+    Q[question] --> F[drug filter]
+    F --> V
+    V --> RR[Cohere rerank]
+    RR --> A[Claude answer<br/>with citations]
+    A --> OUT[Answer + footer]
+```
+
+## 1. Labels: pin, download, refresh
+
+- `src/drug_rag/sources/labels.toml` pins each of the 50 drugs to one reviewed DailyMed set ID. `drug-rag resolve` suggests set IDs; a person checks them before committing.
+- `src/drug_rag/sources/catalog.py::35` (`Catalog`) loads and validates it: unique slugs, brands, ranks and set IDs.
+- `src/drug_rag/sources/download.py::71` (`download_labels`) fetches SPL XML into `data/spl/` and records set ID, version, effective date and sha256 in `data/manifest.json` (`src/drug_rag/sources/manifest.py::33`).
+- `src/drug_rag/sources/refresh.py::46` (`check_freshness`) compares each manifest version with the newest one published. `drug-rag refresh --apply` downloads and re-embeds only the stale labels.
+
+## 2. Parse and chunk
+
+- `src/drug_rag/parse/spl.py::220` (`parse_spl`) walks the SPL XML by LOINC section code. The boxed warning, Highlights and Recent Major Changes stay as their own sections.
+- `src/drug_rag/parse/chunk.py::79` (`chunk_label`) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only above about 1,500 tokens and never inside a table.
+- `src/drug_rag/parse/chunk.py::25` (`ChunkMetadata`) is what a citation needs: drug, set ID, version, effective date, section. Sales and rank are never in it.
+
+## 3. Index
+
+- `src/drug_rag/index/ingest.py::91` (`ingest`) embeds only labels whose version changed, drops the old version's chunks, then runs a completeness check (`src/drug_rag/index/ingest.py::156`).
+- Chunk ids are `{set_id}:{version}:{section}:{part}`.
+- `src/drug_rag/index/store.py::86` (`ChromaStore`) records the embedding model and dimension on the collection and refuses to mix models.
+
+## 4. Retrieve
+
+```mermaid
+flowchart TD
+    Q[Question text, optional drug] --> F{Names any of the 50 drugs?}
+    F -- yes --> S[search only those labels]
+    F -- no --> ALL[search all labels]
+    S --> K[30 vector candidates]
+    ALL --> K
+    K --> RR{DRUG_RAG_SKIPS_RERANK?}
+    RR -- false --> CR[Cohere rerank, keep top k]
+    RR -- true --> VO[vector order, keep top k]
+```
+
+- `src/drug_rag/index/drugs.py::27` (`DrugMatcher`) finds the drugs a question names by brand, generic or one ingredient of a combination.
+- `src/drug_rag/index/search.py::68` (`retrieve`) runs the filter, the vector search and the rerank (`src/drug_rag/index/rerank.py::43`).
+
+## 5. Answer
+
+- `src/drug_rag/answer/answer.py::117` (`Answerer`) numbers the retrieved passages and asks Claude, through pydantic-ai, for a `Draft` that lists the passage numbers it used.
+- Citations are built from the retrieved chunks, so a citation can't name a chunk that wasn't retrieved. No valid citation means a refusal. Personal-advice questions are refused.
+- Every answer ends with the not-medical-advice footer.
+
+## 6. Entry points: CLI and API
+
+- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::47`, `src/drug_rag/wiring.py::72`). The CLI and the API both use it.
+- `src/drug_rag/cli.py::536` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
+- `src/drug_rag/api.py::80` (`create_app`) is the FastAPI app: `POST /ask`, `GET /labels`, `GET /health`. `drug-rag serve` binds to 127.0.0.1, since there is no auth and each `/ask` costs money.
+- Settings come from `src/drug_rag/settings.py` with the `DRUG_RAG_` prefix, read from `.env`. Empty values count as unset.
+
+## 7. Evals
+
+Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, gates in `evals/thresholds.toml`. See `evals/README.md`.
+
+| Suite | Checks | Runs |
+|---|---|---|
+| retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
+| answers | citations exist, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
+| faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
+
+## 8. Tracing and privacy
+
+- `src/drug_rag/tracing.py::19` (`configure_tracing`) sends Logfire traces only when `DRUG_RAG_LOGFIRE_TOKEN` is set.
+- `src/drug_rag/tracing.py::38` (`question_attrs`) records a question's length, and its text only when `DRUG_RAG_LOGS_PROMPTS=true`. Never put question text in a log or span any other way.
+
+## 9. CI
+
+- `.github/workflows/checks.yml`: pytest, ty, ruff, git-secrets, zizmor and code-health on every pull request and push to master. No secrets.
+- `.github/workflows/evals.yml`: runs on push to master, nightly and on manual dispatch, never on pull requests. Paid suites run only nightly or on dispatch, with keys from the `evals` GitHub Environment, and skip when a key isn't set.
+
+## What costs money
+
+| Step | Service | When |
+|---|---|---|
+| `ingest`, `refresh --apply` | Cohere embed | once per new label version |
+| `search`, `ask`, `/ask`, retrieval evals | Cohere embed + rerank | every question (rerank skippable) |
+| `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question |
+| everything else | none | |
