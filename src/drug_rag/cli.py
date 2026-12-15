@@ -69,7 +69,9 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.search import Question, RetrievalResult, retrieve, search
+from drug_rag.index.drugs import DrugMatcher, UnknownDrugError
+from drug_rag.index.rerank import CohereReranker
+from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
 from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
 from drug_rag.log import configure_logging
 from drug_rag.settings import Settings, get_settings
@@ -90,31 +92,58 @@ class MissingApiKeyError(RuntimeError):
     """The command needs a key that isn't set."""
 
 
-def _embedder(settings: Settings) -> CohereEmbedder:
+def _cohere(settings: Settings) -> cohere.AsyncClientV2:
     if settings.cohere_api_key is None:
         raise MissingApiKeyError(
             "set DRUG_RAG_COHERE_API_KEY in .env (or use `drug-rag ingest --dry-run`)"
         )
-    client = cohere.AsyncClientV2(
+    return cohere.AsyncClientV2(
         api_key=settings.cohere_api_key.get_secret_value(),
         timeout=settings.http_timeout_seconds,
-        max_retries=0,  # CohereEmbedder retries rate limits itself
+        max_retries=0,  # the embedder and reranker retry rate limits themselves
     )
+
+
+def _embedder(settings: Settings) -> CohereEmbedder:
     return CohereEmbedder(
-        client, model=settings.embed_model, batch_size=settings.embed_batch_size
+        _cohere(settings),
+        model=settings.embed_model,
+        batch_size=settings.embed_batch_size,
     )
+
+
+def _retriever(settings: Settings, *, k: int) -> RetrieveFn:
+    """The retrieval path every command uses: drug filter, vector search, rerank."""
+    embedder = _embedder(settings)
+    store = _store(settings)
+    drugs = DrugMatcher(load_catalog())
+    reranker = (
+        None
+        if settings.skips_rerank
+        else CohereReranker(_cohere(settings), model=settings.rerank_model)
+    )
+
+    async def run(question: Question) -> RetrievalResult:
+        return await retrieve(
+            question,
+            embedder,
+            store,
+            k=k,
+            drugs=drugs,
+            reranker=reranker,
+            candidates=settings.rerank_candidates,
+        )
+
+    return run
 
 
 def _answerer(settings: Settings) -> Answerer:
     if settings.anthropic_api_key is None:
         raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
-    embedder = _embedder(settings)
-    store = _store(settings)
-
-    async def retriever(question: Question) -> RetrievalResult:
-        return await retrieve(question, embedder, store, k=settings.answer_passages)
-
-    return Answerer(retriever, _anthropic(settings, settings.answer_model))
+    return Answerer(
+        _retriever(settings, k=settings.answer_passages),
+        _anthropic(settings, settings.answer_model),
+    )
 
 
 def _anthropic(settings: Settings, model: str) -> AnthropicModel:
@@ -245,21 +274,26 @@ class Search(BaseModel):
 
     question: CliPositionalArg[str]
     k: int = Field(default=5, ge=1, le=50)
-    brand: str | None = Field(default=None, description="Only this drug, e.g. Eliquis.")
+    drug: str | None = Field(
+        default=None, description="Only this drug, brand or generic, e.g. Eliquis."
+    )
 
     async def cli_cmd(self) -> None:
         settings = get_settings()
-        hits = await search(
-            self.question,
-            _embedder(settings),
-            _store(settings),
-            k=self.k,
-            brand=self.brand,
+        result = await _retriever(settings, k=self.k)(
+            Question(text=self.question, drug=self.drug)
         )
-        for rank, hit in enumerate(hits, start=1):
+        if result.drug_filter:
+            print(f"Searching only: {', '.join(result.drug_filter)}")
+        for rank, hit in enumerate(result.hits, start=1):
             m = hit.metadata
             heading = hit.text.split("\n", 1)[0]
-            print(f"{rank}. {heading}  (distance {hit.distance:.3f})")
+            score = (
+                f"relevance {hit.rerank_score:.3f}"
+                if hit.rerank_score is not None
+                else f"distance {hit.distance:.3f}"
+            )
+            print(f"{rank}. {heading}  ({score})")
             print(f"   {m.slug} set {m.set_id} v{m.version}, {m.effective_date}")
 
 
@@ -326,16 +360,10 @@ class EvalsRun(BaseModel):
         if self.suite is Suite.FAITHFULNESS:
             await self._faithfulness(settings, thresholds)
             return
-        embedder = _embedder(settings)
-        store = _store(settings)
-
-        async def task(question: Question) -> RetrievalResult:
-            return await retrieve(question, embedder, store)
-
         report = await run_suite(
             load_cases(HANDWRITTEN, GENERATED),
             self.suite,
-            task,
+            _retriever(settings, k=5),
             max_concurrency=self.max_concurrency,
             progress=True,
         )
@@ -446,11 +474,13 @@ class Ask(BaseModel):
     """Answer a question from the labels, with citations. Not medical advice."""
 
     question: CliPositionalArg[str]
-    brand: str | None = Field(default=None, description="Only this drug, e.g. Eliquis.")
+    drug: str | None = Field(
+        default=None, description="Only this drug, brand or generic, e.g. Eliquis."
+    )
 
     async def cli_cmd(self) -> None:
         answer = await _answerer(get_settings())(
-            Question(text=self.question, brand=self.brand)
+            Question(text=self.question, drug=self.drug)
         )
         print(answer.text)
         for n, c in enumerate(answer.citations, start=1):
@@ -500,6 +530,7 @@ def main(argv: list[str] | None = None) -> None:
         SetIdMismatchError,
         KeyError,
         MissingApiKeyError,
+        UnknownDrugError,
         MissingLabelsError,
         LabelFileChangedError,
         DuplicateChunkIdError,

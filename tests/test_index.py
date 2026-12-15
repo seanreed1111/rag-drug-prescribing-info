@@ -22,7 +22,8 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.search import search
+from drug_rag.index.drugs import DrugMatcher
+from drug_rag.index.search import Question, retrieve
 from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import Catalog
@@ -134,13 +135,18 @@ async def test_search_puts_boxed_warning_first(
     store = _store(settings)
     await ingest(_catalog("examplol"), manifest, settings, embedder, store)
 
-    hits = await search(
-        "boxed warning spinal epidural hematoma premature discontinuation",
+    result = await retrieve(
+        Question(
+            text="boxed warning spinal epidural hematoma premature discontinuation",
+            drug="Examplol",
+        ),
         embedder,
         store,
         k=3,
-        brand="Examplol",
+        drugs=DrugMatcher(_catalog("examplol")),
     )
+    hits = result.hits
+    assert result.drug_filter == ["examplol"]
     assert hits[0].metadata.loinc_code == "34066-1"
     assert hits[0].text.startswith("Examplol (examplomab) > WARNING")
 
@@ -252,5 +258,5 @@ async def test_rerun_reembeds_when_chunk_text_changes(
     manifest = _write_label(settings.data_dir, edited)  # same version, new text
     report = await ingest(_catalog("examplol"), manifest, settings, embedder, store)
     assert report.embedded
-    hits = await search("bleeding hazard", embedder, store, k=1)
-    assert "5.1 Bleeding Hazard" in hits[0].text
+    result = await retrieve(Question(text="bleeding hazard"), embedder, store, k=1)
+    assert "5.1 Bleeding Hazard" in result.hits[0].text

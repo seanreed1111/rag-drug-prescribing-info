@@ -10,11 +10,16 @@ All notable changes to this project will be documented in this file.
 
 - The PDF pipeline (`packages/parser-v1`, LlamaIndex, `ingest_pdfs.py`, `query.py`) is gone. Labels come from DailyMed SPL XML and are indexed with `drug-rag ingest`; search with `drug-rag search`.
 - The Cohere key is now `DRUG_RAG_COHERE_API_KEY` (was `COHERE_API_KEY`), read from `.env`.
+- `Question.brand` is now `Question.drug` and takes a brand or a generic; `search --brand` is now `search --drug`. An unknown drug is an error.
+- `VectorStore.query` filters by `slugs` instead of `brand`, and the `search()` helper is gone; use `retrieve()`.
+- Retrieval reranks with Cohere `rerank-v5.0-fast` by default, which costs a call per question. Set `DRUG_RAG_SKIPS_RERANK=true` to skip it.
 - `Answerer.answer()` returns an `Answered` with the retrieved and cited chunks; calling the `Answerer` still returns the `Answer`.
 - `RetrievedChunk` now carries the chunk text, and eval `ExpectedSource` matching goes through `matches_section`.
 - The default embedding model is `embed-v5.0-pro` (was `embed-v4.0`), so an old `chroma_db/` must be rebuilt: `drug-rag ingest --rebuild`.
 
 ### New
+
+- Retrieval only searches the labels of the drugs a question names (brand, generic or ingredient), then reranks 30 candidates down to the top 5.
 
 - `drug-rag ask`: answers from retrieved passages only, with citations to label sections, refusals for out-of-scope or personal-advice questions and a not-medical-advice footer. Needs `DRUG_RAG_ANTHROPIC_API_KEY`.
 - Answers eval suite (`drug-rag evals run --suite answers`).

@@ -1,15 +1,25 @@
-"""Retrieval: embed the question and return the closest chunks.
+"""Retrieval: limit to the drugs a question names, embed it, then rerank.
 
-``retrieve`` is the function both the app and the evals call, so the evals
-measure the real retrieval path.
+``retrieve`` is the function the app, ``drug-rag ask`` and the evals all call, so the
+evals measure the real retrieval path:
+
+1. Drug filter: if the question names indexed drugs (or the user picked one), search
+   only their labels. A question that names none searches every label.
+2. Vector search for ``candidates`` chunks.
+3. Rerank those with Cohere and keep the top ``k``. Without a reranker, the ``k``
+   closest chunks are kept as they are.
 """
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from pydantic import BaseModel, ConfigDict, Field
 
+from drug_rag.index.drugs import DrugMatcher, sorted_slugs
 from drug_rag.index.embed import Embedder
-from drug_rag.index.store import SearchHit, VectorStore
+from drug_rag.index.rerank import Reranker
+from drug_rag.index.store import VectorStore
 from drug_rag.parse.chunk import ChunkMetadata
 
 
@@ -17,9 +27,9 @@ class Question(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     text: str = Field(min_length=1)
-    brand: str | None = Field(
+    drug: str | None = Field(
         default=None,
-        description="Limit the search to this brand, if the user picked one.",
+        description="Limit the search to this brand or generic, if the user picked one.",
     )
 
 
@@ -30,35 +40,50 @@ class RetrievedChunk(BaseModel):
     text: str
     metadata: ChunkMetadata
     distance: float
+    rerank_score: float | None = None
+
+
+type RetrieveFn = Callable[[Question], Awaitable[RetrievalResult]]
 
 
 class RetrievalResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     hits: list[RetrievedChunk]
+    drug_filter: list[str] = Field(
+        default_factory=list, description="Slugs the search was limited to, if any."
+    )
 
 
-async def search(
-    question: str,
+def drug_filter(question: Question, drugs: DrugMatcher | None) -> list[str]:
+    if drugs is None:
+        return []
+    if question.drug is not None:
+        return sorted_slugs(drugs.named(question.drug))
+    return sorted_slugs(drugs.mentioned(question.text))
+
+
+async def retrieve(
+    question: Question,
     embedder: Embedder,
     store: VectorStore,
     *,
     k: int = 5,
-    brand: str | None = None,
-) -> list[SearchHit]:
-    vector = await embedder.embed_query(question)
-    return store.query(vector, k=k, brand=brand)
-
-
-async def retrieve(
-    question: Question, embedder: Embedder, store: VectorStore, *, k: int = 5
+    drugs: DrugMatcher | None = None,
+    reranker: Reranker | None = None,
+    candidates: int = 30,
 ) -> RetrievalResult:
-    hits = await search(question.text, embedder, store, k=k, brand=question.brand)
-    return RetrievalResult(
-        hits=[
-            RetrievedChunk(
-                id=h.id, text=h.text, metadata=h.metadata, distance=h.distance
-            )
-            for h in hits
+    slugs = drug_filter(question, drugs)
+    vector = await embedder.embed_query(question.text)
+    pool = max(k, candidates) if reranker is not None else k
+    found = store.query(vector, k=pool, slugs=slugs or None)
+    hits = [
+        RetrievedChunk(id=h.id, text=h.text, metadata=h.metadata, distance=h.distance)
+        for h in found
+    ]
+    if reranker is not None and hits:
+        ranked = await reranker.rerank(question.text, [h.text for h in hits], top_n=k)
+        hits = [
+            hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked
         ]
-    )
+    return RetrievalResult(hits=hits[:k], drug_filter=slugs)

@@ -54,6 +54,16 @@ class Settings(BaseSettings):
         default=REPO_ROOT / "chroma_db", description="Folder for the Chroma index."
     )
     collection_name: str = Field(default="prescribing_info")
+    rerank_model: str = Field(
+        default="rerank-v5.0-fast", description="Cohere model that reranks candidates."
+    )
+    rerank_candidates: int = Field(
+        default=30, ge=1, le=200, description="Chunks vector search hands the reranker."
+    )
+    skips_rerank: bool = Field(
+        default=False,
+        description="Keep vector-search order and skip the paid rerank call.",
+    )
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         description="Anthropic key for answers. Locally in .env; in CI only from the evals environment.",

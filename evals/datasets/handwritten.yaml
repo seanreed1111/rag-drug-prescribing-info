@@ -4,7 +4,7 @@ cases:
 - name: ozempic-indications-by-brand
   inputs:
     text: What is Ozempic (semaglutide injection) approved to treat?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -22,7 +22,7 @@ cases:
 - name: wegovy-indications-by-brand
   inputs:
     text: What is Wegovy (semaglutide) approved for?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -40,7 +40,7 @@ cases:
 - name: rybelsus-oral-semaglutide
   inputs:
     text: What is oral semaglutide (Rybelsus) indicated for?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -58,7 +58,7 @@ cases:
 - name: mounjaro-indications-by-brand
   inputs:
     text: What is Mounjaro (tirzepatide) indicated for?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -76,7 +76,7 @@ cases:
 - name: zepbound-indications-by-brand
   inputs:
     text: What is Zepbound (tirzepatide) approved to treat?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -94,7 +94,7 @@ cases:
 - name: revlimid-boxed-warning-by-generic
   inputs:
     text: What is the boxed warning for lenalidomide?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -111,7 +111,7 @@ cases:
 - name: pomalyst-boxed-warning-by-generic
   inputs:
     text: What is the boxed warning for pomalidomide?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -128,7 +128,7 @@ cases:
 - name: jardiance-indications-by-generic
   inputs:
     text: What is empagliflozin indicated for?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -146,7 +146,7 @@ cases:
 - name: farxiga-indications-by-generic
   inputs:
     text: What is dapagliflozin indicated for?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -164,7 +164,7 @@ cases:
 - name: keytruda-indications-by-generic
   inputs:
     text: Which cancers is pembrolizumab approved to treat?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -182,7 +182,7 @@ cases:
 - name: opdivo-indications-by-generic
   inputs:
     text: Which cancers is nivolumab approved to treat?
-    brand: null
+    drug: null
   metadata:
     category: confusable
     expect:
@@ -200,7 +200,7 @@ cases:
 - name: eliquis-afib-dose
   inputs:
     text: What is the recommended apixaban dose for nonvalvular atrial fibrillation?
-    brand: null
+    drug: null
   metadata:
     category: dosing
     expect:
@@ -218,7 +218,7 @@ cases:
 - name: xarelto-afib-dose
   inputs:
     text: What is the recommended rivaroxaban dose for nonvalvular atrial fibrillation?
-    brand: null
+    drug: null
   metadata:
     category: dosing
     expect:
@@ -236,7 +236,7 @@ cases:
 - name: entresto-contraindications
   inputs:
     text: When should sacubitril/valsartan not be used?
-    brand: null
+    drug: null
   metadata:
     category: contraindications
     expect:
@@ -254,7 +254,7 @@ cases:
 - name: humira-boxed-warning-infections
   inputs:
     text: What does the adalimumab boxed warning say about serious infections?
-    brand: null
+    drug: null
   metadata:
     category: boxed_warning
     expect:
@@ -271,7 +271,7 @@ cases:
 - name: eliquis-boxed-warning-spinal-hematoma
   inputs:
     text: Which boxed warning covers spinal or epidural hematoma with apixaban?
-    brand: null
+    drug: null
   metadata:
     category: boxed_warning
     expect:

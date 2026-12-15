@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
+from chromadb.api.types import Where
 
 from drug_rag.parse.chunk import Chunk, ChunkMetadata
 
@@ -61,7 +62,7 @@ class VectorStore(Protocol):
     def delete_slugs_except(self, keep: set[str]) -> None: ...
 
     def query(
-        self, embedding: Sequence[float], *, k: int, brand: str | None = None
+        self, embedding: Sequence[float], *, k: int, slugs: Sequence[str] | None = None
     ) -> list[SearchHit]: ...
 
     def info(self) -> StoreInfo: ...
@@ -175,12 +176,20 @@ class ChromaStore:
             self._collection.delete(where={"slug": {"$nin": sorted(keep)}})
 
     def query(
-        self, embedding: Sequence[float], *, k: int, brand: str | None = None
+        self, embedding: Sequence[float], *, k: int, slugs: Sequence[str] | None = None
     ) -> list[SearchHit]:
+        """The k closest chunks, only from these drugs' labels when slugs is given."""
+        where: Where | None = None
+        if slugs is not None and len(slugs) > 0:
+            where = (
+                {"slug": slugs[0]}
+                if len(slugs) == 1
+                else {"slug": {"$in": list(slugs)}}
+            )
         result = self._collection.query(
             query_embeddings=[list(embedding)],
             n_results=k,
-            where={"brand": brand} if brand is not None else None,
+            where=where,
             include=["documents", "metadatas", "distances"],
         )
         ids = result["ids"][0]
