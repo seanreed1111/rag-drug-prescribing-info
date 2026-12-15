@@ -154,3 +154,7 @@ chroma_db/
 
 # drug-rag data: label XML is rebuilt by `drug-rag download`; data/manifest.json is committed
 data/spl/
+
+# Labels come from `drug-rag download`; never commit PDFs
+prescribing_info/
+*.pdf

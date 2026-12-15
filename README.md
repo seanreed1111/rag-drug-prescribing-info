@@ -9,10 +9,6 @@ drug-prescribing-info/
 ├── README.md                  # This file
 ├── top_50_drugs.md            # Ranked list of the top 50 drugs with sales data and indications
 ├── pyproject.toml             # drug-rag project (uv + hatchling)
-├── prescribing_info/          # 50 FDA prescribing information PDFs (78 MB total)
-│   ├── keytruda_prescribing_info.pdf
-│   ├── ozempic_prescribing_info.pdf
-│   └── ...
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
 ├── data/                      # SPL XML labels (gitignored) and manifest.json
 ├── src/drug_rag/              # drug-rag package and CLI
@@ -30,7 +26,7 @@ drug-prescribing-info/
 ## Data Contents
 
 - **top_50_drugs.md** -- The top 50 best-selling drugs ranked by revenue, with brand name, generic name, manufacturer, sales figures, and a summary of approved indications/conditions.
-- **prescribing_info/** -- One PDF per drug containing the full FDA-approved prescribing information (also known as the package insert or drug label). These include dosage, indications, contraindications, warnings, adverse reactions, clinical pharmacology, and more.
+- **Labels** -- The full FDA-approved prescribing information (package insert) for each drug, downloaded as DailyMed SPL XML with `drug-rag download` into `data/spl/`. `data/manifest.json` records which version of each label you have. The repo no longer ships PDFs: they were a mix of label versions, and one (Darzalex) was the wrong product. They are still in git history before this change.
 
 ## Data Sources
 
@@ -39,7 +35,7 @@ drug-prescribing-info/
 | [Drug Discovery Trends -- Top 25 drugs by sales: 2025 H1](https://www.drugdiscoverytrends.com/top-25-drugs-by-sales-2025-h1/) | H1 2025 sales data for ranks 1-20 |
 | [Drug Discovery Trends -- 2024 blockbusters: Top 50 by sales](https://www.drugdiscoverytrends.com/2024s-blockbusters-top-50-pharmaceuticals-by-sales/) | Full-year 2024 sales data for ranks 21-50 |
 | [Xtalks -- Top 50 Best-Selling Drugs to Watch in 2025](https://xtalks.com/top-50-best-selling-drugs-to-watch-in-2025-insights-from-2024-sales-data-4343/) | Drug indications and therapeutic areas |
-| [DailyMed (NIH/NLM)](https://dailymed.nlm.nih.gov/) | FDA-approved prescribing information PDFs |
+| [DailyMed (NIH/NLM)](https://dailymed.nlm.nih.gov/) | FDA-approved prescribing information, as SPL XML |
 
 ## Downloading the labels
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing information for the top 50 best-selling drugs in the United States. The PDFs in `prescribing_info/` are the primary data assets; everything else supports collecting and working with them.
+RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing information for the top 50 best-selling drugs in the United States. Labels are downloaded from DailyMed as SPL XML (`drug-rag download`, pinned set IDs in `src/drug_rag/sources/labels.toml`); the repo holds no label files. Don't add PDFs or downloaded XML to git.
 
 ## Key Commands
 
@@ -35,7 +35,6 @@ uv sync
 
 ## Architecture
 
-- **`prescribing_info/`** — 50 FDA prescribing information PDFs (~78 MB), one per drug, named `{brand}_prescribing_info.pdf`
 - **`top_50_drugs.md`** — Reference table mapping rank, brand/generic names, manufacturers, sales figures, and indications
 - **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, the downloader that writes SPL XML plus `data/manifest.json`, and `refresh.py` (`check_freshness` against a `VersionSource`: DailyMed, or `OpenFdaClient` in `openfda.py` when `DRUG_RAG_USES_OPENFDA_SOURCE=true`).
 - **`src/drug_rag/parse/`** — `spl.py` parses SPL XML by LOINC section code (boxed warning, Highlights and Recent Major Changes kept as their own sections); `chunk.py` turns sections into chunks with a `Brand (generic) > section > subsection` header, splitting only above ~1,500 tokens and never inside a table.
