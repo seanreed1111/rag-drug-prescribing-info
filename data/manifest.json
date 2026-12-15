@@ -1,43 +1,56 @@
 {
   "entries": {
+    "biktarvy": {
+      "slug": "biktarvy",
+      "brand": "Biktarvy",
+      "generic": "bictegravir/emtricitabine/tenofovir alafenamide",
+      "rank": 5,
+      "set_id": "664cb8f0-1f65-441b-b0d9-ba3d798be309",
+      "version": 27,
+      "effective_date": "2026-11-20",
+      "title": "These highlights do not include all the information needed to use BIKTARVY safely and effectively. See full prescribing information for BIKTARVY. BIKTARVY® (bictegravir, emtricitabine, and tenofovir alafenamide) tablets, for oral use Initial U.S. Approval: 2018",
+      "sha256": "7706fb72df95ae640a4b7653c621cea7e71294c586f008e48bdf94780229092e",
+      "path": "spl/biktarvy.xml",
+      "downloaded_at": "2026-12-15T01:47:15.624518Z"
+    },
     "comirnaty": {
       "slug": "comirnaty",
       "brand": "Comirnaty",
       "generic": "COVID-19 vaccine, mRNA",
-      "rank": 26,
+      "rank": 18,
       "set_id": "48c86164-de07-4041-b9dc-f2b5744714e5",
       "version": 22,
       "effective_date": "2026-09-02",
       "title": "These highlights do not include all the information needed to use COMIRNATY safely and effectively. See full prescribing information for COMIRNATY. COMIRNATY® (COVID-19 Vaccine, mRNA) injectable suspension, for intramuscular use2026-2027 FormulaInitial U.S. Approval: 2021",
       "sha256": "3a8617a1a8b3c7e263c84d1aaedaad430a23b2577b3e0f90fc51e82da2c5f08b",
       "path": "spl/comirnaty.xml",
-      "downloaded_at": "2026-12-15T01:31:02.813506Z"
+      "downloaded_at": "2026-12-15T01:47:15.740348Z"
     },
     "cosentyx": {
       "slug": "cosentyx",
       "brand": "Cosentyx",
       "generic": "secukinumab",
-      "rank": 18,
+      "rank": 23,
       "set_id": "77c4b13e-7df3-42d4-81db-3d0cddb7f67a",
       "version": 32,
       "effective_date": "2026-11-16",
       "title": "These highlights do not include all the information needed to use COSENTYX safely and effectively. See full prescribing information for COSENTYX. COSENTYX® (secukinumab) injection, for subcutaneous or intravenous useInitial U.S. Approval: 2015",
       "sha256": "d18f327d2c408ea44800b7c6ee344a7919fc3fcbad719a84d4840bd521178ba3",
       "path": "spl/cosentyx.xml",
-      "downloaded_at": "2026-12-15T01:31:02.719769Z"
+      "downloaded_at": "2026-12-15T01:47:15.562570Z"
     },
     "darzalex": {
       "slug": "darzalex",
       "brand": "Darzalex",
       "generic": "daratumumab",
-      "rank": 7,
+      "rank": 8,
       "set_id": "a4d0efe9-5e54-467e-9eb4-56fa7d53b60b",
       "version": 47,
       "effective_date": "2026-11-10",
       "title": "These highlights do not include all the information needed to use DARZALEX safely and effectively. See full prescribing information for DARZALEX. DARZALEX® (daratumumab) injection, for intravenous use Initial U.S. Approval: 2015",
       "sha256": "e1da24341443a960f10e7a6d777e4cfaf574d408742975e8dcbcce7a8c6395c8",
       "path": "spl/darzalex.xml",
-      "downloaded_at": "2026-12-15T01:31:02.365337Z"
+      "downloaded_at": "2026-12-15T01:47:15.314587Z"
     },
     "dupixent": {
       "slug": "dupixent",
@@ -50,46 +63,124 @@
       "title": "These highlights do not include all the information needed to use DUPIXENT safely and effectively. See full prescribing information for DUPIXENT. DUPIXENT® (dupilumab) injection, for subcutaneous useInitial U.S. Approval: 2017",
       "sha256": "f318381342f96c049e46f2263caa501ea21800231ab3a810df10d6939a5a89f7",
       "path": "spl/dupixent.xml",
-      "downloaded_at": "2026-12-15T01:31:02.391414Z"
+      "downloaded_at": "2026-12-15T01:47:15.212224Z"
+    },
+    "eliquis": {
+      "slug": "eliquis",
+      "brand": "Eliquis",
+      "generic": "apixaban",
+      "rank": 2,
+      "set_id": "e9481622-7cc6-418a-acb6-c5450daae9b0",
+      "version": 39,
+      "effective_date": "2026-08-17",
+      "title": "These highlights do not include all the information needed to use ELIQUIS safely and effectively. See full prescribing information for ELIQUIS.ELIQUIS® (apixaban) tablets, for oral useELIQUIS® (apixaban) tablets for oral suspensionELIQUIS® SPRINKLE (apixaban) for oral suspensionInitial U.S. Approval: 2012",
+      "sha256": "20c69439920447d7ce590de360c2aae0272aaa5bb6c6987a56c8ad384075c311",
+      "path": "spl/eliquis.xml",
+      "downloaded_at": "2026-12-15T01:47:15.282202Z"
+    },
+    "entresto": {
+      "slug": "entresto",
+      "brand": "Entresto",
+      "generic": "sacubitril/valsartan",
+      "rank": 17,
+      "set_id": "000dc81d-ab91-450c-8eae-8eb74e72296f",
+      "version": 26,
+      "effective_date": "2026-11-20",
+      "title": "These highlights do not include all the information needed to use ENTRESTO safely and effectively. See full prescribing information for ENTRESTO. ENTRESTO® (sacubitril and valsartan) tablets, for oral use ENTRESTO® SPRINKLE (sacubitril and valsartan) oral pellets Initial U.S. Approval: 2015",
+      "sha256": "92287a174094cfb3132c6ca364653ada3b640cd402bba343275f3cb2f67d450a",
+      "path": "spl/entresto.xml",
+      "downloaded_at": "2026-12-15T01:47:15.442255Z"
     },
     "entyvio": {
       "slug": "entyvio",
       "brand": "Entyvio",
       "generic": "vedolizumab",
-      "rank": 32,
+      "rank": 31,
       "set_id": "6e94621c-1a95-4af9-98d1-52b9e6f1949c",
       "version": 26,
       "effective_date": "2026-04-29",
       "title": "These highlights do not include all the information needed to use ENTYVIO® safely and effectively. See full prescribing information for ENTYVIO. ENTYVIO (vedolizumab) for injection, for intravenous use ENTYVIO (vedolizumab) injection, for subcutaneous use ENTYVIO PEN (vedolizumab) injection, for subcutaneous use Initial U.S. Approval: 2014",
       "sha256": "3f0ba60cbfc12bc457ffe8f78845ba2fa9c9dfd517fc3cf710764bd719db4e41",
       "path": "spl/entyvio.xml",
-      "downloaded_at": "2026-12-15T01:31:02.927025Z"
+      "downloaded_at": "2026-12-15T01:47:15.836832Z"
     },
     "eylea": {
       "slug": "eylea",
       "brand": "Eylea",
       "generic": "aflibercept",
-      "rank": 23,
+      "rank": 12,
       "set_id": "f96cfd69-da34-41ee-90a9-610a4655cd1c",
       "version": 41,
       "effective_date": "2026-07-07",
       "title": "These highlights do not include all the information needed to use EYLEA safely and effectively. See full prescribing information for EYLEA. EYLEA® (aflibercept) injection, for intravitreal use Initial U.S. Approval: 2011",
       "sha256": "0d2dd2c68c39b37d43f8da61d8b9243bb3934b2cfaef4873bee57e31d7532dc3",
       "path": "spl/eylea.xml",
-      "downloaded_at": "2026-12-15T01:31:02.787753Z"
+      "downloaded_at": "2026-12-15T01:47:15.672263Z"
+    },
+    "farxiga": {
+      "slug": "farxiga",
+      "brand": "Farxiga",
+      "generic": "dapagliflozin",
+      "rank": 19,
+      "set_id": "72ad22ae-efe6-4cd6-a302-98aaee423d69",
+      "version": 49,
+      "effective_date": "2026-06-03",
+      "title": "These highlights do not include all the information needed to use FARXIGA safely and effectively. See full prescribing information for FARXIGA. FARXIGA® (dapagliflozin) tablets, for oral useInitial U.S. Approval: 2014",
+      "sha256": "e712d0df42d5bb528bc30a8b1fe8c0297ccc1eb84dd5a3cdc9bd40626149e337",
+      "path": "spl/farxiga.xml",
+      "downloaded_at": "2026-12-15T01:47:15.452111Z"
+    },
+    "gardasil": {
+      "slug": "gardasil",
+      "brand": "Gardasil 9",
+      "generic": "human papillomavirus 9-valent vaccine",
+      "rank": 15,
+      "set_id": "a21f4f4b-b891-4f25-b747-cb9ec7d865d6",
+      "version": 31,
+      "effective_date": "2026-07-13",
+      "title": "These highlights do not include all the information needed to use GARDASIL 9 safely and effectively. See full prescribing information for GARDASIL 9. GARDASIL®9 (Human Papillomavirus 9-valent Vaccine, Recombinant) Suspension for intramuscular injection Initial U.S. Approval: 2014",
+      "sha256": "ec5ec478078ed8d14f68a3e55aee32fdd53c7d1d6fe8ae2708409862d14bb59a",
+      "path": "spl/gardasil.xml",
+      "downloaded_at": "2026-12-15T01:47:15.704105Z"
     },
     "hemlibra": {
       "slug": "hemlibra",
       "brand": "Hemlibra",
       "generic": "emicizumab-kxwh",
-      "rank": 34,
+      "rank": 33,
       "set_id": "2483adba-fab6-4d1b-96c5-c195577ed071",
       "version": 17,
       "effective_date": "2025-07-11",
       "title": "These highlights do not include all the information needed to use HEMLIBRA safely and effectively. See full prescribing information for HEMLIBRA. HEMLIBRA® (emicizumab-kxwh) injection, for subcutaneous use Initial U.S. Approval: 2017",
       "sha256": "e7318721d02af2cf38c7484030d6043716fc71cceebbfdd3a0d981d416637f63",
       "path": "spl/hemlibra.xml",
-      "downloaded_at": "2026-12-15T01:31:02.934539Z"
+      "downloaded_at": "2026-12-15T01:47:15.854192Z"
+    },
+    "humira": {
+      "slug": "humira",
+      "brand": "Humira",
+      "generic": "adalimumab",
+      "rank": 14,
+      "set_id": "608d4f0d-b19f-46d3-749a-7159aa5f933d",
+      "version": 2154,
+      "effective_date": "2025-12-23",
+      "title": "These highlights do not include all the information needed to use HUMIRA safely and effectively. See full prescribing information for HUMIRA. HUMIRA ® (adalimumab) injection, for subcutaneous use Initial U.S. Approval: 2002",
+      "sha256": "06b13f288416565f3c781b85462751338a7df379d9036f10570bb1c0582e729a",
+      "path": "spl/humira.xml",
+      "downloaded_at": "2026-12-15T01:47:15.696590Z"
+    },
+    "ibrance": {
+      "slug": "ibrance",
+      "brand": "Ibrance",
+      "generic": "palbociclib",
+      "rank": 39,
+      "set_id": "fecbdd7d-b729-41b5-9872-231b8fe104ce",
+      "version": 14,
+      "effective_date": "2026-11-30",
+      "title": "These highlights do not include all the information needed to use IBRANCE safely and effectively. See full prescribing information for IBRANCE. IBRANCE® (palbociclib) tablets, for oral use Initial U.S. Approval: 2015",
+      "sha256": "a35aca1a2f1e42ce1d26835f94f7e4e74044a65df4c28e47842ea83715f5a95b",
+      "path": "spl/ibrance.xml",
+      "downloaded_at": "2026-12-15T01:47:15.939736Z"
     },
     "imbruvica": {
       "slug": "imbruvica",
@@ -102,7 +193,7 @@
       "title": "These highlights do not include all the information needed to use IMBRUVICA safely and effectively. See full prescribing information for IMBRUVICA. IMBRUVICA ® (ibrutinib) capsules, for oral use IMBRUVICA ® (ibrutinib) tablets, for oral use IMBRUVICA ® (ibrutinib) oral suspension Initial U.S. Approval: 2013",
       "sha256": "c49cfec252b02b79afa16d0f3159f869e2d5b037071a2c1b69e8160df645afa4",
       "path": "spl/imbruvica.xml",
-      "downloaded_at": "2026-12-15T01:31:03.206011Z"
+      "downloaded_at": "2026-12-15T01:47:16.145367Z"
     },
     "imfinzi": {
       "slug": "imfinzi",
@@ -115,7 +206,7 @@
       "title": "These highlights do not include all the information needed to use IMFINZI safely and effectively. See full prescribing information for IMFINZI. IMFINZI® (durvalumab) injection, for intravenous useInitial U.S. Approval: 2017",
       "sha256": "8769d31369c8f3a9a4775603eb5f7c87c1fcb1fa265c03ddddb52df9d09f2770",
       "path": "spl/imfinzi.xml",
-      "downloaded_at": "2026-12-15T01:31:02.997416Z"
+      "downloaded_at": "2026-12-15T01:47:15.923837Z"
     },
     "invega_sustenna": {
       "slug": "invega_sustenna",
@@ -128,7 +219,20 @@
       "title": "These highlights do not include all the information needed to use INVEGA SUSTENNA safely and effectively. See full prescribing information for INVEGA SUSTENNA. INVEGA SUSTENNA ® (paliperidone palmitate) extended-release injectable suspension, for intramuscular use Initial U.S. Approval: 2006",
       "sha256": "fa651f5162d0576f110e407e16745fc30aa1e2184d7b61c7e8505c3cee905fae",
       "path": "spl/invega_sustenna.xml",
-      "downloaded_at": "2026-12-15T01:31:03.041393Z"
+      "downloaded_at": "2026-12-15T01:47:15.972374Z"
+    },
+    "jardiance": {
+      "slug": "jardiance",
+      "brand": "Jardiance",
+      "generic": "empagliflozin",
+      "rank": 6,
+      "set_id": "faf3dd6a-9cd0-39c2-0d2e-232cb3f67565",
+      "version": 32,
+      "effective_date": "2026-11-10",
+      "title": "These highlights do not include all the information needed to use JARDIANCE safely and effectively. See full prescribing information for JARDIANCE. JARDIANCE® (empagliflozin tablets), for oral useInitial U.S. Approval: 2014",
+      "sha256": "9e3acb82b92269c08ced31428d494950b168418319816f16981a4d4bb2a7111d",
+      "path": "spl/jardiance.xml",
+      "downloaded_at": "2026-12-15T01:47:15.382520Z"
     },
     "keytruda": {
       "slug": "keytruda",
@@ -141,33 +245,46 @@
       "title": "These highlights do not include all the information needed to use KEYTRUDA safely and effectively. See full prescribing information for KEYTRUDA. KEYTRUDA® (pembrolizumab) injection, for intravenous use Initial U.S. Approval: 2014",
       "sha256": "d9428c1af7f2c67836ce8112ed211a7669f3f4495d6d294c283ba3becab8b05e",
       "path": "spl/keytruda.xml",
-      "downloaded_at": "2026-12-15T01:31:02.471235Z"
+      "downloaded_at": "2026-12-15T01:47:15.262387Z"
     },
     "lynparza": {
       "slug": "lynparza",
       "brand": "Lynparza",
       "generic": "olaparib",
-      "rank": 35,
+      "rank": 34,
       "set_id": "741ff3e3-dc1a-45a6-84e5-2481b27131aa",
       "version": 38,
       "effective_date": "2025-07-10",
       "title": "These highlights do not include all the information needed to use LYNPARZA safely and effectively. See full prescribing information for LYNPARZA. LYNPARZA® (olaparib) tablets, for oral useInitial U.S. Approval: 2014",
       "sha256": "e9d8a53fd857ca32a7bbeb95cf565e7ac56d9126d92f0f3ce88f6f9fda4a77c9",
       "path": "spl/lynparza.xml",
-      "downloaded_at": "2026-12-15T01:31:02.962885Z"
+      "downloaded_at": "2026-12-15T01:47:15.882488Z"
+    },
+    "mounjaro": {
+      "slug": "mounjaro",
+      "brand": "Mounjaro",
+      "generic": "tirzepatide",
+      "rank": 9,
+      "set_id": "d2d7da5d-ad07-4228-955f-cf7e355c8cc0",
+      "version": 41,
+      "effective_date": "2026-11-16",
+      "title": "These highlights do not include all the information needed to use MOUNJARO safely and effectively. See full prescribing information for MOUNJARO.MOUNJARO® (tirzepatide) Injection, for subcutaneous use Initial U.S. Approval: 2022",
+      "sha256": "4686bdfb52c2948f5275fba9a73cd62addf635d4b68b4ee00176e5decf95b52f",
+      "path": "spl/mounjaro.xml",
+      "downloaded_at": "2026-12-15T01:47:15.272344Z"
     },
     "ocrevus": {
       "slug": "ocrevus",
       "brand": "Ocrevus",
       "generic": "ocrelizumab",
-      "rank": 14,
+      "rank": 20,
       "set_id": "9da42362-3bb5-4b83-b4bb-b59fd4e55f0d",
       "version": 24,
       "effective_date": "2026-05-14",
       "title": "These highlights do not include all the information needed to use OCREVUS safely and effectively. See full prescribing information for OCREVUS. OCREVUS® (ocrelizumab) injection, for intravenous use Initial U.S. Approval: 2017",
       "sha256": "d4fb616ec6966f8fac34a343787128334da3c9ad57924023f7c6628dfdb4bfb0",
       "path": "spl/ocrevus.xml",
-      "downloaded_at": "2026-12-15T01:31:02.489955Z"
+      "downloaded_at": "2026-12-15T01:47:15.457909Z"
     },
     "ofev": {
       "slug": "ofev",
@@ -180,20 +297,20 @@
       "title": "These highlights do not include all the information needed to use OFEV safely and effectively. See full prescribing information for OFEV. OFEV® (nintedanib capsules), for oral use Initial U.S. Approval: 2014",
       "sha256": "6669f67144e5ced75e97e85b198f3841f9ced2d33e39233c92d9111e4708c1ad",
       "path": "spl/ofev.xml",
-      "downloaded_at": "2026-12-15T01:31:03.075831Z"
+      "downloaded_at": "2026-12-15T01:47:16.007348Z"
     },
     "opdivo": {
       "slug": "opdivo",
       "brand": "Opdivo",
       "generic": "nivolumab",
-      "rank": 10,
+      "rank": 13,
       "set_id": "f570b9c4-6846-4de2-abfa-4d0a4ae4e394",
       "version": 68,
       "effective_date": "2026-08-12",
       "title": "These highlights do not include all the information needed to use OPDIVO safely and effectively. See full prescribing information for OPDIVO.OPDIVO® (nivolumab) injection, for intravenous useInitial U.S. Approval: 2014",
       "sha256": "80f91ea4436b410aaa83ad96decd80e6723bc5c41f9d584a25f5b52eb9779d10",
       "path": "spl/opdivo.xml",
-      "downloaded_at": "2026-12-15T01:31:02.619226Z"
+      "downloaded_at": "2026-12-15T01:47:15.493421Z"
     },
     "orencia": {
       "slug": "orencia",
@@ -206,20 +323,33 @@
       "title": "These highlights do not include all the information needed to use ORENCIA safely and effectively. See full prescribing information for ORENCIA. ORENCIA (abatacept) for injection, for intravenous useORENCIA (abatacept) injection, for subcutaneous useInitial U.S. Approval: 2005",
       "sha256": "2ddcee56a4644971208021e88baa6888af9e793664f4b38a48880c7a1f75004e",
       "path": "spl/orencia.xml",
-      "downloaded_at": "2026-12-15T01:31:03.143995Z"
+      "downloaded_at": "2026-12-15T01:47:16.072165Z"
+    },
+    "ozempic": {
+      "slug": "ozempic",
+      "brand": "Ozempic",
+      "generic": "semaglutide",
+      "rank": 3,
+      "set_id": "adec4fd2-6858-4c99-91d4-531f5f2a2d79",
+      "version": 20,
+      "effective_date": "2026-06-01",
+      "title": "These highlights do not include all the information needed to use OZEMPIC® safely and effectively. See full prescribing information for OZEMPIC. OZEMPIC (semaglutide) injection, for subcutaneous use Initial U.S. Approval: 2017",
+      "sha256": "cc9ecba8cce6eec215db9a0db28ef3c1c63dce3ba746aaf3caa5c3e9cd956626",
+      "path": "spl/ozempic.xml",
+      "downloaded_at": "2026-12-15T01:47:15.189407Z"
     },
     "paxlovid": {
       "slug": "paxlovid",
       "brand": "Paxlovid",
       "generic": "nirmatrelvir/ritonavir",
-      "rank": 29,
+      "rank": 26,
       "set_id": "8a99d6d6-fd9e-45bb-b1bf-48c7f761232a",
       "version": 12,
       "effective_date": "2026-02-19",
       "title": "These highlights do not include all the information needed to use PAXLOVID safely and effectively. See full prescribing information for PAXLOVID. PAXLOVIDTM (nirmatrelvir tablets; ritonavir tablets), co-packaged for oral use Initial U.S. Approval: 2023",
       "sha256": "b597684e4b1ba0df5eac6269f6540bf2208b8bbc69f62e8c6c48697b7ddf4185",
       "path": "spl/paxlovid.xml",
-      "downloaded_at": "2026-12-15T01:31:02.877858Z"
+      "downloaded_at": "2026-12-15T01:47:15.794169Z"
     },
     "perjeta": {
       "slug": "perjeta",
@@ -232,7 +362,7 @@
       "title": "These highlights do not include all the information needed to use PERJETA safely and effectively. See full prescribing information for PERJETA. PERJETA® (pertuzumab) injection, for intravenous use Initial U.S. Approval: 2012",
       "sha256": "2666bede5d211d0b142801425924d9ab545e6284f13085fbf78061b8480f6454",
       "path": "spl/perjeta.xml",
-      "downloaded_at": "2026-12-15T01:31:03.056293Z"
+      "downloaded_at": "2026-12-15T01:47:16.002146Z"
     },
     "pomalyst": {
       "slug": "pomalyst",
@@ -245,20 +375,20 @@
       "title": "These highlights do not include all the information needed to use POMALYST safely and effectively. See full prescribing information for POMALYST. POMALYST® (pomalidomide) capsules, for oral use Initial U.S. Approval: 2013",
       "sha256": "29756c96d346b79171a8f431544d6cf481663f14ed6730fc0fc43b353276fc08",
       "path": "spl/pomalyst.xml",
-      "downloaded_at": "2026-12-15T01:31:03.187414Z"
+      "downloaded_at": "2026-12-15T01:47:16.097155Z"
     },
     "prevnar": {
       "slug": "prevnar",
       "brand": "Prevnar 20",
       "generic": "pneumococcal 20-valent conjugate vaccine",
-      "rank": 19,
+      "rank": 22,
       "set_id": "d4e2cf51-e6a8-4103-bb1d-6120c6474ff8",
       "version": 12,
       "effective_date": "2026-07-24",
       "title": "These highlights do not include all the information needed to use PREVNAR 20 safely and effectively. See full prescribing information for PREVNAR 20. PREVNAR 20® (Pneumococcal 20-valent Conjugate Vaccine), suspension for intramuscular injection Initial U.S. Approval: 2021",
       "sha256": "03645f95c7b8eb3aae43e98c7b00ac836fa63cc777a5d2edaf331aba35c3ed0b",
       "path": "spl/prevnar.xml",
-      "downloaded_at": "2026-12-15T01:31:02.732470Z"
+      "downloaded_at": "2026-12-15T01:47:15.588400Z"
     },
     "prolia": {
       "slug": "prolia",
@@ -271,72 +401,98 @@
       "title": "These highlights do not include all the information needed to use PROLIA safely and effectively. See full prescribing information for PROLIA. PROLIA® (denosumab) injection, for subcutaneous use Initial U.S. Approval: 2010",
       "sha256": "b2670c600832179827820b9b627b897924b1fedec4a450e07e9f8c6233701864",
       "path": "spl/prolia.xml",
-      "downloaded_at": "2026-12-15T01:31:03.025634Z"
+      "downloaded_at": "2026-12-15T01:47:15.928910Z"
     },
     "revlimid": {
       "slug": "revlimid",
       "brand": "Revlimid",
       "generic": "lenalidomide",
-      "rank": 28,
+      "rank": 25,
       "set_id": "5fa97bf5-28a2-48f1-8955-f56012d296be",
       "version": 41,
       "effective_date": "2023-03-24",
       "title": "These highlights do not include all the information needed to use REVLIMID® safely and effectively. See full prescribing information for REVLIMID. REVLIMID (lenalidomide) capsules, for oral useInitial U.S. Approval: 2005",
       "sha256": "c381f58f43297a98e66405c7430cea5577b52f9085fa49c6acfba6c862b9faa8",
       "path": "spl/revlimid.xml",
-      "downloaded_at": "2026-12-15T01:31:02.904957Z"
+      "downloaded_at": "2026-12-15T01:47:15.781229Z"
     },
     "rinvoq": {
       "slug": "rinvoq",
       "brand": "Rinvoq",
       "generic": "upadacitinib",
-      "rank": 15,
+      "rank": 24,
       "set_id": "2966aec7-2ef0-923c-d8ff-fe1a957bf095",
       "version": 104,
       "effective_date": "2026-11-19",
       "title": "These highlights do not include all the information needed to use RINVOQ / RINVOQ LQ safely and effectively. See full prescribing information for RINVOQ / RINVOQ LQ . RINVOQ ® (upadacitinib) extended-release tablets, for oral use RINVOQ ® LQ (upadacitinib) oral solution Initial U.S. Approval: 2019",
       "sha256": "428dccb76aa89f647ad538b1648acff4e29747aa9d556db491341a7682c21919",
       "path": "spl/rinvoq.xml",
-      "downloaded_at": "2026-12-15T01:31:02.558581Z"
+      "downloaded_at": "2026-12-15T01:47:15.524407Z"
+    },
+    "rybelsus": {
+      "slug": "rybelsus",
+      "brand": "Rybelsus",
+      "generic": "semaglutide",
+      "rank": 49,
+      "set_id": "27f15fac-7d98-4114-a2ec-92494a91da98",
+      "version": 14,
+      "effective_date": "2026-01-30",
+      "title": "These highlights do not include all the information needed to use RYBELSUS ® and OZEMPIC® tablets safely and effectively. See full prescribing information for RYBELSUS and OZEMPIC tablets. RYBELSUS (semaglutide) tablets, for oral use OZEMPIC (semaglutide) tablets, for oral use Initial U.S. Approval: 2017",
+      "sha256": "fb90194667fc6232e55fe714558f4978df41dd2226c199d41a7e2edf8a67e64e",
+      "path": "spl/rybelsus.xml",
+      "downloaded_at": "2026-12-15T01:47:16.104334Z"
+    },
+    "shingrix": {
+      "slug": "shingrix",
+      "brand": "Shingrix",
+      "generic": "zoster vaccine recombinant, adjuvanted",
+      "rank": 40,
+      "set_id": "0280849d-5c78-4a9d-8941-4eab429f6bd8",
+      "version": 24,
+      "effective_date": "2026-08-31",
+      "title": "These highlights do not include all the information needed to use SHINGRIX safely and effectively. See full prescribing information for SHINGRIX.SHINGRIX (Zoster Vaccine Recombinant, Adjuvanted) injectable suspension, for intramuscular useInitial U.S. Approval: 2017",
+      "sha256": "5bed67a39aaf587f89c417263131232c92248382aa9f49bba265363f9f8fc8b7",
+      "path": "spl/shingrix.xml",
+      "downloaded_at": "2026-12-15T01:47:15.962097Z"
     },
     "skyrizi": {
       "slug": "skyrizi",
       "brand": "Skyrizi",
       "generic": "risankizumab-rzaa",
-      "rank": 5,
+      "rank": 7,
       "set_id": "7148c8eb-b39e-e20a-6494-a6df82392858",
       "version": 182,
       "effective_date": "2026-10-23",
       "title": "These highlights do not include all the information needed to use SKYRIZI safely and effectively. See full prescribing information for SKYRIZI. SKYRIZI ® (risankizumab-rzaa) injection, for subcutaneous or intravenous use Initial U.S. Approval: 2019",
       "sha256": "dd0aeb3d890682686cdf10cbc9e7babcf514a8cd1348874b986029a923838e1a",
       "path": "spl/skyrizi.xml",
-      "downloaded_at": "2026-12-15T01:31:02.407287Z"
+      "downloaded_at": "2026-12-15T01:47:15.305946Z"
     },
     "stelara": {
       "slug": "stelara",
       "brand": "Stelara",
       "generic": "ustekinumab",
-      "rank": 17,
+      "rank": 10,
       "set_id": "c77a9664-e3bb-4023-b400-127aa53bca2b",
       "version": 49,
       "effective_date": "2026-09-08",
       "title": "These highlights do not include all the information needed to use STELARA safely and effectively. See full prescribing information for STELARA. STELARA® (ustekinumab) injection, for subcutaneous or intravenous use Initial U.S. Approval: 2009",
       "sha256": "056b81b3f8acddf36b1bc468d41af1852a91e8206c164d0dde244cb99f0017d5",
       "path": "spl/stelara.xml",
-      "downloaded_at": "2026-12-15T01:31:02.632992Z"
+      "downloaded_at": "2026-12-15T01:47:15.542509Z"
     },
     "tagrisso": {
       "slug": "tagrisso",
       "brand": "Tagrisso",
       "generic": "osimertinib",
-      "rank": 16,
+      "rank": 21,
       "set_id": "5e81b4a7-b971-45e1-9c31-29cea8c87ce7",
       "version": 37,
       "effective_date": "2026-09-14",
       "title": "These highlights do not include all the information needed to use TAGRISSO safely and effectively. See full prescribing information for TAGRISSO. TAGRISSO® (osimertinib) tablets, for oral useInitial U.S. Approval: 2015",
       "sha256": "32f7c00b72d42682c031a469009c0f397323bef75aac51624e6c1c5ef74fcd42",
       "path": "spl/tagrisso.xml",
-      "downloaded_at": "2026-12-15T01:31:02.713020Z"
+      "downloaded_at": "2026-12-15T01:47:15.536962Z"
     },
     "tecentriq": {
       "slug": "tecentriq",
@@ -349,7 +505,7 @@
       "title": "These highlights do not include all the information needed to use TECENTRIQ safely and effectively. See full prescribing information for TECENTRIQ. TECENTRIQ® (atezolizumab) injection, for intravenous use Initial U.S. Approval: 2016",
       "sha256": "aa98cfb501916bc865bd7a0f575872d5066be1faaf595de16a88afcd10fd54b4",
       "path": "spl/tecentriq.xml",
-      "downloaded_at": "2026-12-15T01:31:03.097281Z"
+      "downloaded_at": "2026-12-15T01:47:15.997167Z"
     },
     "tremfya": {
       "slug": "tremfya",
@@ -362,20 +518,33 @@
       "title": "These highlights do not include all the information needed to use TREMFYA safely and effectively. See full prescribing information for TREMFYA. TREMFYA® (guselkumab) injection, for subcutaneous or intravenous use Initial U.S. Approval: 2017",
       "sha256": "45568c66e9cd9cb3d130f5c76077f0e8cc21eac8872df64c18d10b8b2f426114",
       "path": "spl/tremfya.xml",
-      "downloaded_at": "2026-12-15T01:31:03.168067Z"
+      "downloaded_at": "2026-12-15T01:47:16.086506Z"
     },
     "trikafta": {
       "slug": "trikafta",
       "brand": "Trikafta",
       "generic": "elexacaftor/tezacaftor/ivacaftor",
-      "rank": 22,
+      "rank": 11,
       "set_id": "f354423a-85c2-41c3-a9db-0f3aee135d8d",
       "version": 23,
       "effective_date": "2026-06-22",
       "title": "These highlights do not include all the information needed to use TRIKAFTA safely and effectively. See full prescribing information for TRIKAFTA. TRIKAFTA® (elexacaftor, tezacaftor, and ivacaftor tablets; ivacaftor tablets), co-packaged for oral use TRIKAFTA® (elexacaftor, tezacaftor, and ivacaftor oral granules; ivacaftor oral granules), co-packaged Initial U.S. Approval: 2019",
       "sha256": "0727cf12e5c523155fe84687e7f097c2bd2cdac8600f12019e45b2c382546374",
       "path": "spl/trikafta.xml",
-      "downloaded_at": "2026-12-15T01:31:02.797528Z"
+      "downloaded_at": "2026-12-15T01:47:15.654301Z"
+    },
+    "trulicity": {
+      "slug": "trulicity",
+      "brand": "Trulicity",
+      "generic": "dulaglutide",
+      "rank": 32,
+      "set_id": "463050bd-2b1c-40f5-b3c3-0a04bb433309",
+      "version": 63,
+      "effective_date": "2026-11-17",
+      "title": "These highlights do not include all the information needed to use TRULICITY safely and effectively. See full prescribing information for TRULICITY. TRULICITY (dulaglutide) injection, for subcutaneous useInitial U.S. Approval: 2014",
+      "sha256": "7e8fe33b8d85276ecf5ee8247ace426006f54176043426ed50e7856a4aa29c4a",
+      "path": "spl/trulicity.xml",
+      "downloaded_at": "2026-12-15T01:47:15.852055Z"
     },
     "vabysmo": {
       "slug": "vabysmo",
@@ -388,33 +557,59 @@
       "title": "These highlights do not include all the information needed to use VABYSMO safely and effectively. See full prescribing information for VABYSMO. VABYSMO® (faricimab-svoa) injection, for intravitreal use Initial U.S. Approval: 2022",
       "sha256": "19a7627f66b65d8eab88e50e58881d63a82ebfbc116d2a1d705de14c8786ba91",
       "path": "spl/vabysmo.xml",
-      "downloaded_at": "2026-12-15T01:31:03.007025Z"
+      "downloaded_at": "2026-12-15T01:47:15.902086Z"
     },
     "verzenio": {
       "slug": "verzenio",
       "brand": "Verzenio",
       "generic": "abemaciclib",
-      "rank": 20,
+      "rank": 30,
       "set_id": "be4bc0de-0fdc-4d46-8d25-be43c79e6a06",
       "version": 31,
       "effective_date": "2026-09-18",
       "title": "These highlights do not include all the information needed to use VERZENIO safely and effectively. See full prescribing information for VERZENIO. VERZENIO® (abemaciclib) tablets, for oral useInitial U.S. Approval: 2017",
       "sha256": "74623141bc96db7b8b06114c1d002e1607178891dd6a5feccb8790bcfb6fe82c",
       "path": "spl/verzenio.xml",
-      "downloaded_at": "2026-12-15T01:31:02.781327Z"
+      "downloaded_at": "2026-12-15T01:47:15.606360Z"
     },
     "vyndaqel": {
       "slug": "vyndaqel",
       "brand": "Vyndaqel",
       "generic": "tafamidis",
-      "rank": 30,
+      "rank": 28,
       "set_id": "1b4121ee-a733-4456-a917-be2603477839",
       "version": 15,
       "effective_date": "2026-05-12",
       "title": "These highlights do not include all the information needed to use VYNDAQEL and VYNDAMAX safely and effectively. See full prescribing information for VYNDAQEL and VYNDAMAX. VYNDAQEL® (tafamidis meglumine) capsules, for oral administration Initial U.S. Approval: 2019 VYNDAMAX™ (tafamidis) capsules, for oral administration Initial U.S. Approval: 2019",
       "sha256": "d02c10e675487616ff616d07a300dc474d2eb4a4a2424faf7813a4de38fda649",
       "path": "spl/vyndaqel.xml",
-      "downloaded_at": "2026-12-15T01:31:02.870146Z"
+      "downloaded_at": "2026-12-15T01:47:15.798166Z"
+    },
+    "wegovy": {
+      "slug": "wegovy",
+      "brand": "Wegovy",
+      "generic": "semaglutide",
+      "rank": 16,
+      "set_id": "ee06186f-2aa3-4990-a760-757579d8f77b",
+      "version": 19,
+      "effective_date": "2026-06-18",
+      "title": "These highlights do not include all the information needed to use WEGOVY® safely and effectively. See full prescribing information for WEGOVY.WEGOVY (semaglutide) injection, for subcutaneous useWEGOVY (semaglutide) tablets, for oral useInitial U.S. Approval: 2017",
+      "sha256": "2f2c51a1fdf57a3a2459f340abfbe1e0283e5c8849d3a844db8c28ede302f6b3",
+      "path": "spl/wegovy.xml",
+      "downloaded_at": "2026-12-15T01:47:15.392062Z"
+    },
+    "xarelto": {
+      "slug": "xarelto",
+      "brand": "Xarelto",
+      "generic": "rivaroxaban",
+      "rank": 27,
+      "set_id": "10db92f9-2300-4a80-836b-673e1ae91610",
+      "version": 65,
+      "effective_date": "2026-09-10",
+      "title": "These highlights do not include all the information needed to use XARELTO safely and effectively. See full prescribing information for XARELTO. XARELTO® (rivaroxaban) tablets, for oral use XARELTO® (rivaroxaban) for oral suspension Initial U.S. Approval: 2011",
+      "sha256": "207a11f71e526a8a1e8ebbd50df2e69ee65f8f9a90ded525af0a8d06b9e6e9d4",
+      "path": "spl/xarelto.xml",
+      "downloaded_at": "2026-12-15T01:47:15.756042Z"
     },
     "xolair": {
       "slug": "xolair",
@@ -427,33 +622,33 @@
       "title": "These highlights do not include all the information needed to use XOLAIR safely and effectively. See full prescribing information for XOLAIR. XOLAIR® (omalizumab) injection, for subcutaneous use XOLAIR® (omalizumab) for injection, for subcutaneous use Initial U.S. Approval: 2003",
       "sha256": "94348b16a148c45cd8f810ee0e7b6e75edd4c8444b337f5eb21150b4b2c2c70f",
       "path": "spl/xolair.xml",
-      "downloaded_at": "2026-12-15T01:31:03.118473Z"
+      "downloaded_at": "2026-12-15T01:47:16.033489Z"
     },
     "xtandi": {
       "slug": "xtandi",
       "brand": "Xtandi",
       "generic": "enzalutamide",
-      "rank": 31,
+      "rank": 29,
       "set_id": "b129fdc9-1d8e-425c-a5a9-8a2ed36dfbdf",
       "version": 24,
       "effective_date": "2026-07-28",
       "title": "These highlights do not include all the information needed to use XTANDI safely and effectively. See full prescribing information for XTANDI. XTANDI® (enzalutamide) capsules, for oral useXTANDI® (enzalutamide) tablets, for oral useInitial U.S. Approval: 2012",
       "sha256": "c9c8f500188644d910f9e8da031e06cd019cfe4c8b32a578b34672c63491f378",
       "path": "spl/xtandi.xml",
-      "downloaded_at": "2026-12-15T01:31:02.888503Z"
+      "downloaded_at": "2026-12-15T01:47:15.817427Z"
     },
     "zepbound": {
       "slug": "zepbound",
       "brand": "Zepbound",
       "generic": "tirzepatide",
-      "rank": 8,
+      "rank": 35,
       "set_id": "487cd7e7-434c-4925-99fa-aa80b1cc776b",
       "version": 42,
       "effective_date": "2026-11-16",
       "title": "These highlights do not include all the information needed to use ZEPBOUND safely and effectively. See full prescribing information for ZEPBOUND. ZEPBOUND® (tirzepatide) Injection, for subcutaneous useInitial U.S. Approval: 2022",
       "sha256": "643f3aab81a701ac521f5f3b7193e49a2050bb8cbc39f6bf7eaa0a9930111c1b",
       "path": "spl/zepbound.xml",
-      "downloaded_at": "2026-12-15T01:31:02.484950Z"
+      "downloaded_at": "2026-12-15T01:47:15.377945Z"
     }
   }
 }

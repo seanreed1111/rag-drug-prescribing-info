@@ -22,12 +22,14 @@ slug = "ozempic"
 brand = "Ozempic"
 generic = "semaglutide"
 rank = 3
+set_id = "adec4fd2-6858-4c99-91d4-531f5f2a2d79"
 
 [[label]]
 slug = "mounjaro"
 brand = "Mounjaro"
 generic = "tirzepatide"
 rank = 9
+set_id = "d2d7da5d-ad07-4228-955f-cf7e355c8cc0"
 
 [[label]]
 slug = "dupixent"
@@ -48,6 +50,7 @@ slug = "eliquis"
 brand = "Eliquis"
 generic = "apixaban"
 rank = 2
+set_id = "e9481622-7cc6-418a-acb6-c5450daae9b0"
 
 [[label]]
 slug = "darzalex"
@@ -68,6 +71,7 @@ slug = "wegovy"
 brand = "Wegovy"
 generic = "semaglutide"
 rank = 16
+set_id = "ee06186f-2aa3-4990-a760-757579d8f77b"
 
 [[label]]
 slug = "opdivo"
@@ -81,18 +85,21 @@ slug = "jardiance"
 brand = "Jardiance"
 generic = "empagliflozin"
 rank = 6
+set_id = "faf3dd6a-9cd0-39c2-0d2e-232cb3f67565"
 
 [[label]]
 slug = "entresto"
 brand = "Entresto"
 generic = "sacubitril/valsartan"
 rank = 17
+set_id = "000dc81d-ab91-450c-8eae-8eb74e72296f"
 
 [[label]]
 slug = "farxiga"
 brand = "Farxiga"
 generic = "dapagliflozin"
 rank = 19
+set_id = "72ad22ae-efe6-4cd6-a302-98aaee423d69"
 
 [[label]]
 slug = "ocrevus"
@@ -148,6 +155,7 @@ slug = "biktarvy"
 brand = "Biktarvy"
 generic = "bictegravir/emtricitabine/tenofovir alafenamide"
 rank = 5
+set_id = "664cb8f0-1f65-441b-b0d9-ba3d798be309"
 
 [[label]]
 slug = "trikafta"
@@ -168,12 +176,14 @@ slug = "humira"
 brand = "Humira"
 generic = "adalimumab"
 rank = 14
+set_id = "608d4f0d-b19f-46d3-749a-7159aa5f933d"
 
 [[label]]
 slug = "gardasil"
 brand = "Gardasil 9"
 generic = "human papillomavirus 9-valent vaccine"
 rank = 15
+set_id = "a21f4f4b-b891-4f25-b747-cb9ec7d865d6"
 
 [[label]]
 slug = "comirnaty"
@@ -187,6 +197,7 @@ slug = "xarelto"
 brand = "Xarelto"
 generic = "rivaroxaban"
 rank = 27
+set_id = "10db92f9-2300-4a80-836b-673e1ae91610"
 
 [[label]]
 slug = "revlimid"
@@ -228,6 +239,7 @@ slug = "trulicity"
 brand = "Trulicity"
 generic = "dulaglutide"
 rank = 32
+set_id = "463050bd-2b1c-40f5-b3c3-0a04bb433309"
 
 [[label]]
 slug = "hemlibra"
@@ -269,12 +281,14 @@ slug = "ibrance"
 brand = "Ibrance"
 generic = "palbociclib"
 rank = 39
+set_id = "fecbdd7d-b729-41b5-9872-231b8fe104ce"
 
 [[label]]
 slug = "shingrix"
 brand = "Shingrix"
 generic = "zoster vaccine recombinant, adjuvanted"
 rank = 40
+set_id = "0280849d-5c78-4a9d-8941-4eab429f6bd8"
 
 [[label]]
 slug = "invega_sustenna"
@@ -337,6 +351,7 @@ slug = "rybelsus"
 brand = "Rybelsus"
 generic = "semaglutide"
 rank = 49
+set_id = "27f15fac-7d98-4114-a2ec-92494a91da98"
 
 [[label]]
 slug = "imbruvica"
