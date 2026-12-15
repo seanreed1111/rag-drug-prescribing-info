@@ -61,27 +61,27 @@ flowchart LR
     A --> O[Answer + citations<br/>+ footer]
 ```
 
-1. **Pin the labels.** [`labels.toml`](src/drug_rag/sources/labels.toml) ties each of the 50 drugs to one DailyMed set ID that a person checked. `drug-rag download` fetches that exact label, never "the first search hit", and records its version and checksum in [`data/manifest.json`](data/manifest.json).
-2. **Parse by section.** [`parse/spl.py`](src/drug_rag/parse/spl.py) walks the XML by LOINC section code (the codes FDA uses for "Boxed Warning", "Dosage and Administration" and so on). The boxed warning, Highlights and Recent Major Changes stay as their own sections.
-3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table.
-4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range.
-5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere.
-6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) numbers the passages and asks Claude for a structured draft listing the passage numbers it used. Citations are built from those retrieved chunks, so one can't name a chunk that wasn't found. No valid citation means a refusal.
+1. **Pin the labels.** [`labels.toml`](src/drug_rag/sources/labels.toml) ties each of the 50 drugs to one DailyMed set ID that a person checked. `drug-rag download` fetches that exact label, never "the first search hit", and records its version and checksum in [`data/manifest.json`](data/manifest.json). [More](docs/architecture.md#1-labels-pin-download-refresh)
+2. **Parse by section.** [`parse/spl.py`](src/drug_rag/parse/spl.py) walks the XML by LOINC section code (the codes FDA uses for "Boxed Warning", "Dosage and Administration" and so on). The boxed warning, Highlights and Recent Major Changes stay as their own sections. [More](docs/architecture.md#2-parse-and-chunk)
+3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table. [More](docs/architecture.md#2-parse-and-chunk)
+4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range. [More](docs/architecture.md#3-index)
+5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere. [More](docs/architecture.md#4-retrieve)
+6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) numbers the passages and asks Claude for a structured draft listing the passage numbers it used. Citations are built from those retrieved chunks, so one can't name a chunk that wasn't found. No valid citation means a refusal. [More](docs/architecture.md#5-answer)
 
-[`docs/architecture.md`](docs/architecture.md) goes deeper, with diagrams and `file::line` references.
+[`docs/architecture.md`](docs/architecture.md) goes deeper, starting from the same [pipeline diagram](docs/architecture.md#pipeline-at-a-glance), with `file::line` references; each step above links to its section there.
 
 ## Design choices
 
-- **SPL XML, not PDFs.** The first version of this repo parsed PDFs and guessed at section boundaries. The XML carries the FDA's own section codes, so the parser finds the boxed warning by its code instead of by its formatting. The old PDFs were also a mix of label versions, and one was the wrong product.
-- **A drug filter before vector search.** Semaglutide (Ozempic, Wegovy, Rybelsus) and tirzepatide (Mounjaro, Zepbound) labels read almost the same, and embeddings alone would mix them. A question that names a drug only searches that drug's labels.
-- **Citations the model can't fake.** The model returns passage numbers, not free-text sources. The code maps those numbers back to the chunks it retrieved, each with drug, set ID, label version, LOINC code and section number, and drops any number it didn't hand out.
+- **SPL XML, not PDFs.** The first version of this repo parsed PDFs and guessed at section boundaries. The XML carries the FDA's own section codes, so the parser finds the boxed warning by its code instead of by its formatting. The old PDFs were also a mix of label versions, and one was the wrong product. See [parse and chunk](docs/architecture.md#2-parse-and-chunk).
+- **A drug filter before vector search.** Semaglutide (Ozempic, Wegovy, Rybelsus) and tirzepatide (Mounjaro, Zepbound) labels read almost the same, and embeddings alone would mix them. A question that names a drug only searches that drug's labels. See [retrieve](docs/architecture.md#4-retrieve).
+- **Citations the model can't fake.** The model returns passage numbers, not free-text sources. The code maps those numbers back to the chunks it retrieved, each with drug, set ID, label version, LOINC code and section number, and drops any number it didn't hand out. See [answer](docs/architecture.md#5-answer).
 - **Refuse rather than guess.** Questions about drugs outside the 50, questions the passages don't answer, and questions about someone's own care ("should I double my dose?") get a refusal. Every answer, refused or not, ends with the not-medical-advice footer.
-- **Private by default.** Questions can hold health details, so question text and prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`, and traces leave the machine only when a Logfire token is set.
-- **One code path.** The CLI, the API and the evals all build their services in [`wiring.py`](src/drug_rag/wiring.py), so an eval score describes what users get.
+- **Private by default.** Questions can hold health details, so question text and prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`, and traces leave the machine only when a Logfire token is set. See [tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
+- **One code path.** The CLI, the API and the evals all build their services in [`wiring.py`](src/drug_rag/wiring.py), so an eval score describes what users get. See [entry points](docs/architecture.md#6-entry-points-cli-and-api).
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/). Keys go in `.env` (see [`.env.example`](.env.example)), never in your shell profile or CI.
+You need [uv](https://docs.astral.sh/uv/). Keys go in `.env` (see [`.env.example`](.env.example)), never in your shell profile or CI. [What costs money](docs/architecture.md#what-costs-money) lists which commands make paid calls.
 
 ```bash
 uv sync
@@ -97,7 +97,7 @@ uv run drug-rag serve                    # http://127.0.0.1:8000/docs
 
 ### Downloading the labels
 
-Labels come from DailyMed as SPL XML, the structured format FDA publishes. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`.
+Labels come from DailyMed as SPL XML, the structured format FDA publishes. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`. How pinning, download and refresh fit together: [architecture, labels](docs/architecture.md#1-labels-pin-download-refresh).
 
 ```bash
 uv run drug-rag resolve          # suggest set IDs for labels that have none
@@ -110,7 +110,7 @@ uv run drug-rag download --only eliquis,keytruda
 
 ### Building the search index
 
-`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed. The run fails if the completeness check does.
+`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed. The run fails if the completeness check does. See [architecture, index](docs/architecture.md#3-index).
 
 ```bash
 uv run drug-rag ingest --rebuild   # start over, e.g. after changing DRUG_RAG_EMBED_MODEL
@@ -125,7 +125,7 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 2. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`).
 3. **Rerank** with Cohere `rerank-v5.0-fast`. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`). Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
 
-`search` prints each chunk with its drug, section, set ID, label version and score.
+`search` prints each chunk with its drug, section, set ID, label version and score. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
 
 ### Keeping labels current
 
@@ -147,7 +147,7 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
 
-Question text isn't logged.
+Question text isn't logged. How citations are built: [architecture, answer](docs/architecture.md#5-answer).
 
 ### Running the API
 
@@ -163,14 +163,14 @@ Question text isn't logged.
 uv run drug-rag serve --port 8080
 ```
 
-There is no authentication and every `/ask` makes paid Cohere and Anthropic calls, so the server listens only on this machine. Pass `--host 0.0.0.0` only behind something that adds auth and rate limits. Questions are capped at 2,000 characters and stay out of logs and traces.
+There is no authentication and every `/ask` makes paid Cohere and Anthropic calls, so the server listens only on this machine. Pass `--host 0.0.0.0` only behind something that adds auth and rate limits. Questions are capped at 2,000 characters and stay out of logs and traces. See [architecture, entry points](docs/architecture.md#6-entry-points-cli-and-api).
 
 ### Logs and tracing
 
 Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, citations), the model calls and DailyMed downloads.
 
 - Traces leave your machine only when `DRUG_RAG_LOGFIRE_TOKEN` is set in `.env`.
-- Question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead.
+- Question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead. See [architecture, tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
 
 ### Evals
 
@@ -181,7 +181,7 @@ uv run drug-rag evals run --suite answers   # also needs DRUG_RAG_ANTHROPIC_API_
 uv run drug-rag evals label                 # hand-label sampled answers for the faithfulness judge
 ```
 
-Gates live in [`evals/thresholds.toml`](evals/thresholds.toml). The retrieval thresholds stay at 0 until a first baseline is measured. See [`evals/README.md`](evals/README.md) for every suite, dataset and the judge calibration steps.
+Gates live in [`evals/thresholds.toml`](evals/thresholds.toml). The retrieval thresholds stay at 0 until a first baseline is measured. See [`evals/README.md`](evals/README.md) for every suite, dataset and the judge calibration steps, and [architecture, evals](docs/architecture.md#7-evals) for where each suite lives in the code.
 
 ## Testing and CI
 
@@ -196,8 +196,8 @@ uv run pytest -q && uv run ty check && uv run ruff check . && uv run ruff format
   - *retrieval:* does the expected label section come back (hit rate, reciprocal rank)?
   - *safety:* for every boxed-warning question, does the boxed warning rank first? This gate is set to 100%.
   - *answers:* are citations real, are out-of-scope and personal-advice questions refused, are key facts mentioned, is the footer there?
-  - *faithfulness:* an LLM judge checks that answers say only what their passages say. It only gates once it agrees with hand labels on 27 of 30, made with `drug-rag evals label`.
-- **CI.** [`checks.yml`](.github/workflows/checks.yml) runs pytest, ty, ruff, git-secrets, zizmor (a GitHub Actions security audit) and code-health on every pull request. [`evals.yml`](.github/workflows/evals.yml) runs the paid suites on pushes to `master`, nightly and by hand, only when the `evals` environment has the keys; until then it skips without spending anything.
+  - *faithfulness:* an LLM judge checks that answers say only what their passages say. It only gates once it agrees with hand labels on 27 of 30, made with `drug-rag evals label` ([how calibration works](docs/architecture.md#calibrating-the-faithfulness-judge)).
+- **CI.** [`checks.yml`](.github/workflows/checks.yml) runs pytest, ty, ruff, git-secrets, zizmor (a GitHub Actions security audit) and code-health on every pull request. [`evals.yml`](.github/workflows/evals.yml) runs the paid suites on pushes to `master`, nightly and by hand, only when the `evals` environment has the keys; until then it skips without spending anything. See [architecture, CI](docs/architecture.md#9-ci).
 
 ## In progress
 
