@@ -3,12 +3,15 @@
 This needs an LLM judge, and a judge is only worth gating on once it agrees with a
 person. So the suite trends until a calibration run shows the judge agreeing with
 hand labels on at least 27 of 30 answers, with the same judge model and the same
-labels. After that the `faithful` threshold in `evals/thresholds.toml` gates.
+labels, and the labels hold at least 8 of each verdict, so a judge that always
+gives the same verdict can't pass. After that the `faithful` threshold in
+`evals/thresholds.toml` gates.
 
 Workflow:
-1. `drug-rag evals sample-faithfulness` answers real questions and writes them to
-   `evals/calibration/faithfulness_labels.json` with `faithful: null`.
-2. A person reads each answer against its passages and sets `faithful` to true or false.
+1. `drug-rag evals sample-faithfulness` answers real questions, spread evenly across
+   kinds of question, and writes them to `evals/calibration/faithfulness_labels.json`
+   with `faithful: null`.
+2. A person labels each answer against its passages with `drug-rag evals label`.
 3. `drug-rag evals calibrate` runs the judge on the labels and writes
    `evals/calibration/faithfulness_judge.toml` with the agreement.
 """
@@ -18,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import tomllib
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import override
 
@@ -29,14 +33,25 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 
 from drug_rag.answer.answer import FOOTER, Answer, Answered
 from drug_rag.evals.answers import AnswerCaseMeta, AnswerDataset
-from drug_rag.evals.cases import EVALS_DIR, RetrievalDataset
+from drug_rag.evals.cases import (
+    CONTRAINDICATIONS,
+    DOSAGE,
+    EVALS_DIR,
+    INDICATIONS,
+    USE_IN_SPECIFIC_POPULATIONS,
+    WARNINGS_AND_PRECAUTIONS,
+    ExpectedSource,
+    RetrievalDataset,
+)
 from drug_rag.index.search import Question
+from drug_rag.parse.spl import BOXED_WARNING
 
 CALIBRATION_DIR = EVALS_DIR / "calibration"
 LABELS = CALIBRATION_DIR / "faithfulness_labels.json"
 CALIBRATION = CALIBRATION_DIR / "faithfulness_judge.toml"
 MIN_AGREED = 27
 MIN_LABELS = 30
+MIN_EACH_VERDICT = 8
 
 JUDGE_INSTRUCTIONS = """\
 You check answers about prescription drugs against the FDA label passages they cite.
@@ -99,11 +114,50 @@ class Faithful(Evaluator[Question, Answer, AnswerCaseMeta]):
         return {"faithful": EvaluationReason(value=verdict.faithful, reason=reason)}
 
 
+class Kind(StrEnum):
+    """What a question asks about, taken from the label section it expects."""
+
+    BOXED_WARNING = "boxed_warning"
+    INDICATIONS = "indications"
+    DOSING = "dosing"
+    CAUTIONS = "cautions"  # contraindications, warnings, specific populations
+    MULTI_DRUG = "multi_drug"
+    OTHER = "other"
+
+
+_SECTION_KINDS = (
+    (Kind.INDICATIONS, {INDICATIONS}, {"1"}),
+    (Kind.DOSING, {DOSAGE}, {"2"}),
+    (
+        Kind.CAUTIONS,
+        {CONTRAINDICATIONS, WARNINGS_AND_PRECAUTIONS, USE_IN_SPECIFIC_POPULATIONS},
+        {"4", "5", "8"},
+    ),
+)
+
+
+def kind_of(expect: ExpectedSource | None) -> Kind:
+    """Kind of question, from the drugs and section a case expects."""
+    if expect is None:
+        return Kind.OTHER
+    if len(expect.slugs) > 1:
+        return Kind.MULTI_DRUG
+    if expect.boxed_warning or BOXED_WARNING in expect.loinc_codes:
+        return Kind.BOXED_WARNING
+    codes, numbers = set(expect.loinc_codes), set(expect.section_numbers)
+    for kind, kind_codes, kind_numbers in _SECTION_KINDS:
+        if codes & kind_codes or numbers & kind_numbers:
+            return kind
+    return Kind.OTHER
+
+
 class LabeledAnswer(BaseModel):
     """One answer a person checked against its cited passages."""
 
     model_config = ConfigDict(extra="forbid")
 
+    case: str = Field(description="Name of the eval case the question came from.")
+    kind: Kind
     question: str
     answer: str
     passages: dict[str, str] = Field(description="Cited chunk id to chunk text.")
@@ -121,8 +175,11 @@ def load_labels(path: Path = LABELS) -> list[LabeledAnswer]:
 
 
 def save_labels(labels: list[LabeledAnswer], path: Path = LABELS) -> None:
+    """Write the labels, replacing the file in one step so a crash can't half-write it."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(_LABELS.dump_json(labels, indent=2) + b"\n")
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_bytes(_LABELS.dump_json(labels, indent=2) + b"\n")
+    tmp.replace(path)
 
 
 def labels_sha256(path: Path = LABELS) -> str:
@@ -138,6 +195,8 @@ class Calibration(BaseModel):
     labels_sha256: str
     agreed: int
     total: int
+    labeled_faithful: int
+    labeled_unfaithful: int
     disagreements: list[str] = Field(default_factory=list)
 
     @classmethod
@@ -153,6 +212,8 @@ class Calibration(BaseModel):
             f'labels_sha256 = "{self.labels_sha256}"',
             f"agreed = {self.agreed}",
             f"total = {self.total}",
+            f"labeled_faithful = {self.labeled_faithful}",
+            f"labeled_unfaithful = {self.labeled_unfaithful}",
             "disagreements = [",
             *(f"  {_toml_str(q)}," for q in self.disagreements),
             "]",
@@ -160,14 +221,30 @@ class Calibration(BaseModel):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    def gate_problems(self, judge_model: str, labels_sha: str) -> list[str]:
+        """Why this calibration can't gate the suite; empty when it can."""
+        checks = [
+            (self.judge_model == judge_model, f"it was run with {self.judge_model}"),
+            (self.labels_sha256 == labels_sha, "the labels file changed since"),
+            (
+                self.total >= MIN_LABELS,
+                f"it has {self.total} labels, under {MIN_LABELS}",
+            ),
+            (self.agreed >= MIN_AGREED, f"the judge agreed on {self.agreed}"),
+            (
+                self.labeled_faithful >= MIN_EACH_VERDICT,
+                f"only {self.labeled_faithful} labels are faithful",
+            ),
+            (
+                self.labeled_unfaithful >= MIN_EACH_VERDICT,
+                f"only {self.labeled_unfaithful} labels are unfaithful",
+            ),
+        ]
+        return [problem for ok, problem in checks if not ok]
+
     def gates(self, judge_model: str, labels_sha: str) -> bool:
         """True when this calibration is good enough, and still about this judge and labels."""
-        return (
-            self.judge_model == judge_model
-            and self.labels_sha256 == labels_sha
-            and self.total >= MIN_LABELS
-            and self.agreed >= MIN_AGREED
-        )
+        return not self.gate_problems(judge_model, labels_sha)
 
 
 def _toml_str(value: str) -> str:
@@ -195,11 +272,14 @@ async def calibrate(
             agreed += 1
         else:
             disagreements.append(item.question)
+    unfaithful = sum(item.faithful is False for item in labels)
     return Calibration(
         judge_model=judge_model,
         labels_sha256=labels_sha,
         agreed=agreed,
         total=len(labels),
+        labeled_faithful=len(labels) - unfaithful,
+        labeled_unfaithful=unfaithful,
         disagreements=disagreements,
     )
 
@@ -222,7 +302,11 @@ def faithfulness_cases(
             Case(
                 name=c.name,
                 inputs=c.inputs,
-                metadata=AnswerCaseMeta(should_refuse=False, why="retrieval question"),
+                metadata=AnswerCaseMeta(
+                    should_refuse=False,
+                    expect=c.metadata.expect if c.metadata is not None else None,
+                    why="retrieval question",
+                ),
             )
         )
     return cases
@@ -236,8 +320,14 @@ def build_faithfulness_suite(
     )
 
 
-def to_label(answered: Answered, question: Question) -> LabeledAnswer:
+def to_label(
+    answered: Answered, case: Case[Question, Answer, AnswerCaseMeta]
+) -> LabeledAnswer:
+    question = case.inputs
+    expect = case.metadata.expect if case.metadata is not None else None
     return LabeledAnswer(
+        case=case.name or question.text,
+        kind=kind_of(expect),
         question=question.text,
         answer=answered.answer.text.replace(FOOTER, "").strip(),
         passages=answered.cited_passages,

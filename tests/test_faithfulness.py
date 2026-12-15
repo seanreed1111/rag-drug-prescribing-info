@@ -9,16 +9,27 @@ from pydantic_evals import Case
 
 from drug_rag.answer.answer import Answer, Draft
 from drug_rag.evals.answers import AnswerCaseMeta, load_answer_cases
-from drug_rag.evals.cases import HANDWRITTEN, load_cases
+from drug_rag.evals.cases import (
+    CONTRAINDICATIONS,
+    DOSAGE,
+    HANDWRITTEN,
+    INDICATIONS,
+    USE_IN_SPECIFIC_POPULATIONS,
+    ExpectedSource,
+    load_cases,
+)
 from drug_rag.evals.faithfulness import (
+    MIN_EACH_VERDICT,
     Calibration,
     Judge,
+    Kind,
     LabeledAnswer,
     UnlabeledError,
     Verdict,
     calibrate,
     faithfulness_cases,
     judge_prompt,
+    kind_of,
     labels_sha256,
     load_labels,
     save_labels,
@@ -26,6 +37,7 @@ from drug_rag.evals.faithfulness import (
 )
 from drug_rag.evals.suites import averages, run_faithfulness_suite
 from drug_rag.index.search import Question
+from drug_rag.parse.spl import BOXED_WARNING
 from drug_rag.settings import Settings
 from tests.test_answer import _answerer, _cite_boxed_warning, scripted
 
@@ -43,7 +55,12 @@ def _judge(prompt: str) -> Verdict:
 
 def _label(answer: str, faithful: bool | None) -> LabeledAnswer:
     return LabeledAnswer(
-        question="q", answer=answer, passages={"c": "passage"}, faithful=faithful
+        case="c",
+        kind=Kind.OTHER,
+        question="q",
+        answer=answer,
+        passages={"c": "passage"},
+        faithful=faithful,
     )
 
 
@@ -102,6 +119,7 @@ async def test_calibrate_counts_agreement() -> None:
         labels, Judge(scripted(_judge)), judge_model="judge", labels_sha="abc"
     )
     assert (result.agreed, result.total) == (2, 3)
+    assert (result.labeled_faithful, result.labeled_unfaithful) == (1, 2)
     assert result.disagreements == ["q"]
 
 
@@ -122,6 +140,8 @@ def test_calibration_gates_only_when_current_and_good_enough(tmp_path: Path) -> 
         labels_sha256="abc",
         agreed=27,
         total=30,
+        labeled_faithful=22,
+        labeled_unfaithful=8,
         disagreements=['has "quotes"', "and\nnewlines"],
     ).save(path)
     loaded = Calibration.load(path)
@@ -133,6 +153,38 @@ def test_calibration_gates_only_when_current_and_good_enough(tmp_path: Path) -> 
     assert not loaded.model_copy(update={"agreed": 26}).gates("claude-haiku-5-5", "abc")
     assert not loaded.model_copy(update={"total": 29}).gates("claude-haiku-5-5", "abc")
     assert Calibration.load(tmp_path / "missing.toml") is None
+
+
+@pytest.mark.parametrize("field", ["labeled_faithful", "labeled_unfaithful"])
+def test_calibration_needs_enough_of_each_verdict(field: str) -> None:
+    """A judge that always says the same thing must not open the gate."""
+    calibration = Calibration(
+        judge_model="m",
+        labels_sha256="abc",
+        agreed=30,
+        total=30,
+        labeled_faithful=MIN_EACH_VERDICT,
+        labeled_unfaithful=MIN_EACH_VERDICT,
+    )
+    assert calibration.gates("m", "abc")
+    short = calibration.model_copy(update={field: MIN_EACH_VERDICT - 1})
+    assert not short.gates("m", "abc")
+    (problem,) = short.gate_problems("m", "abc")
+    assert f"only {MIN_EACH_VERDICT - 1} labels" in problem
+
+
+def test_gate_problems_name_every_reason() -> None:
+    calibration = Calibration(
+        judge_model="old",
+        labels_sha256="abc",
+        agreed=20,
+        total=25,
+        labeled_faithful=25,
+        labeled_unfaithful=0,
+    )
+    problems = calibration.gate_problems("new", "changed")
+    assert len(problems) == 5
+    assert "it was run with old" in problems
 
 
 def test_labels_round_trip(tmp_path: Path) -> None:
@@ -148,7 +200,16 @@ async def test_to_label_keeps_cited_passages(
 ) -> None:
     answerer = await _answerer(settings, examplol_xml, scripted(_cite_boxed_warning))
     question = Question(text="What is the boxed warning?")
-    label = to_label(await answerer.answer(question), question)
+    case: Case[Question, Answer, AnswerCaseMeta] = Case(
+        name="examplol-boxed-warning",
+        inputs=question,
+        metadata=AnswerCaseMeta(
+            should_refuse=False,
+            expect=ExpectedSource(slugs=["examplol"], boxed_warning=True),
+        ),
+    )
+    label = to_label(await answerer.answer(question), case)
+    assert (label.case, label.kind) == ("examplol-boxed-warning", Kind.BOXED_WARNING)
     assert label.faithful is None
     assert label.answer == "Spinal/epidural hematoma can occur."
     assert len(label.passages) == 1
@@ -161,3 +222,27 @@ def test_faithfulness_cases_are_answerable_and_unique() -> None:
     assert len(texts) == len(set(texts))
     assert all(c.metadata is not None and not c.metadata.should_refuse for c in cases)
     assert len(cases) >= 4 + 16 - 1
+    # retrieval cases keep their expected source, so they can be sorted by kind
+    assert all(c.metadata is not None and c.metadata.expect for c in cases)
+
+
+@pytest.mark.parametrize(
+    ("expect", "kind"),
+    [
+        (None, Kind.OTHER),
+        (ExpectedSource(slugs=["a", "b"], loinc_codes=[DOSAGE]), Kind.MULTI_DRUG),
+        (ExpectedSource(slugs=["a"], boxed_warning=True), Kind.BOXED_WARNING),
+        (ExpectedSource(slugs=["a"], loinc_codes=[BOXED_WARNING]), Kind.BOXED_WARNING),
+        (ExpectedSource(slugs=["a"], loinc_codes=[INDICATIONS]), Kind.INDICATIONS),
+        (ExpectedSource(slugs=["a"], section_numbers=["2"]), Kind.DOSING),
+        (ExpectedSource(slugs=["a"], loinc_codes=[CONTRAINDICATIONS]), Kind.CAUTIONS),
+        (
+            ExpectedSource(slugs=["a"], loinc_codes=[USE_IN_SPECIFIC_POPULATIONS]),
+            Kind.CAUTIONS,
+        ),
+        (ExpectedSource(slugs=["a"], section_numbers=["12"]), Kind.OTHER),
+        (ExpectedSource(slugs=["a"]), Kind.OTHER),
+    ],
+)
+def test_kind_of(expect: ExpectedSource | None, kind: Kind) -> None:
+    assert kind_of(expect) is kind
