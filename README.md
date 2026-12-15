@@ -8,7 +8,7 @@ A question-answering app for developers and health-tech teams that answers quest
 
 General AI chatbots answer drug questions from whatever they absorbed in training. That can be out of date or simply wrong, and they rarely show where an answer came from. In medicine the source matters. The FDA-approved label (the package insert) is the reference document, its most serious warning (the "boxed warning") must never be missed, and drugs with similar names are easy to mix up: Ozempic and Mounjaro treat the same condition but are different medicines with different labels. Anyone building a health tool on top of AI runs into all three problems.
 
-This project shows one way to handle them. It downloads the official labels, splits them along their own section headings, and when a question comes in, searches only the labels of the drugs the question names. Claude, Anthropic's AI model, then answers from those passages alone. Citations are built from the passages that were actually found, so the model can't invent a source, and when the labels don't hold the answer, or the question asks for personal medical advice, it says so instead of guessing. Automated evaluations check that the right sections come back and that boxed warnings always rank first.
+This project shows one way to handle them. It downloads the official labels, splits them along their own section headings, and when a question comes in, searches only the labels of the drugs the question names. Claude, Anthropic's AI model, then answers from those passages alone, and every sentence of the answer comes with the exact label text it relies on. The quotes are taken from the passages the app sent, so the model can't invent a source. Each answer is checked before it's shown; one that cites badly gets one more try and is then refused. When the labels don't hold the answer, the search finds nothing close enough, or the question asks for personal medical advice, it says so instead of guessing. Automated evaluations check that the right sections come back and that boxed warnings always rank first.
 
 **Where it stands:** the whole pipeline is written, runs from a command line or a web API, and has an offline test suite that runs on every change. All 50 labels are pinned to versions a person reviewed. The quality evaluations that call the paid AI services haven't been run against the real index yet, so there are no measured scores to report.
 
@@ -24,10 +24,10 @@ It's a retrieval-augmented generation (RAG) app: it retrieves label passages fir
 | Embeddings | Cohere `embed-v5.0-pro` (cohere 7.3.2) | Turns label chunks and questions into vectors for search |
 | Vector store | Chroma 1.5.9 | A local index on disk, no server to run |
 | Reranking | Cohere `rerank-v5.0-fast` | Reorders 30 vector-search candidates by relevance before the model sees them |
-| Answers | Claude `claude-sonnet-5-5` via pydantic-ai 2.81.0 | Typed, validated answer objects; tests swap in a fake model with no API calls |
+| Answers | Claude `claude-sonnet-5-5` via the anthropic SDK 2.21.0 | Anthropic's search-result citations tie each sentence to the label text it quotes |
 | API | FastAPI 0.168.1, uvicorn 0.56.0 | Async HTTP API with an OpenAPI page |
 | Config | pydantic 2.14.4, pydantic-settings 2.16.4 | Typed settings from `.env`, all prefixed `DRUG_RAG_` |
-| Evals | Pydantic Evals 2.81.0, `claude-haiku-5-5` as judge | Scores retrieval, safety and answers with the same code the app runs |
+| Evals | Pydantic Evals 2.81.0, pydantic-ai 2.81.0, `claude-haiku-5-5` as judge | Scores retrieval, safety and answers with the same code the app runs |
 | Observability | Logfire 6.2.0, structlog 26.1.0 | Traces and structured logs that leave question text out by default |
 | Reliability | tenacity 9.2.1 | Backoff when Cohere rate-limits or has an outage |
 | Quality checks | pytest 9.2.0, ty 1.4.0, ruff 0.17.7 | Tests, type checks, lint and format, the same locally and in CI |
@@ -40,7 +40,6 @@ It's a retrieval-augmented generation (RAG) app: it retrieves label passages fir
 - [Quick start](#quick-start)
 - [Reference](#reference): labels, index, refresh, asking, API, logs, evals
 - [Testing and CI](#testing-and-ci)
-- [In progress](#in-progress)
 - [Project layout](#project-layout)
 - [Data sources](#data-sources)
 - [License](#license)
@@ -66,7 +65,7 @@ flowchart LR
 3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table. [More](docs/architecture.md#2-parse-and-chunk)
 4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range. [More](docs/architecture.md#3-index)
 5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere. [More](docs/architecture.md#4-retrieve)
-6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) numbers the passages and asks Claude for a structured draft listing the passage numbers it used. Citations are built from those retrieved chunks, so one can't name a chunk that wasn't found. No valid citation means a refusal. [More](docs/architecture.md#5-answer)
+6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) sends the passages to Claude as search results with citations on, so each sentence comes back tied to the paragraphs it used. Quotes are cut from the text that was sent, never from the model's output. [`answer/checks.py`](src/drug_rag/answer/checks.py) then checks every sentence; a failing answer is retried once and then refused. If the best passage reranks below a floor, it refuses without calling Claude. [More](docs/architecture.md#5-answer)
 
 [`docs/architecture.md`](docs/architecture.md) goes deeper, starting from the same [pipeline diagram](docs/architecture.md#pipeline-at-a-glance), with `file::line` references; each step above links to its section there.
 
@@ -74,7 +73,8 @@ flowchart LR
 
 - **SPL XML, not PDFs.** The first version of this repo parsed PDFs and guessed at section boundaries. The XML carries the FDA's own section codes, so the parser finds the boxed warning by its code instead of by its formatting. The old PDFs were also a mix of label versions, and one was the wrong product. See [parse and chunk](docs/architecture.md#2-parse-and-chunk).
 - **A drug filter before vector search.** Semaglutide (Ozempic, Wegovy, Rybelsus) and tirzepatide (Mounjaro, Zepbound) labels read almost the same, and embeddings alone would mix them. A question that names a drug only searches that drug's labels. See [retrieve](docs/architecture.md#4-retrieve).
-- **Citations the model can't fake.** The model returns passage numbers, not free-text sources. The code maps those numbers back to the chunks it retrieved, each with drug, set ID, label version, LOINC code and section number, and drops any number it didn't hand out. See [answer](docs/architecture.md#5-answer).
+- **Citations the model can't fake.** Each citation carries the drug, set ID, label version and effective date, section, the quoted label text and a DailyMed link. The quote is the cited paragraph of a retrieved chunk, taken from what the app sent, so it can't be made up. See [answer](docs/architecture.md#5-answer).
+- **Check before answering.** Every sentence must cite a passage, every number and drug name in it must appear in what it cites, and a boxed warning found for the drug must be cited. A failing answer is asked for once more with the problems named, then refused. [`answer/checks.py`](src/drug_rag/answer/checks.py) has the rules.
 - **Refuse rather than guess.** Questions about drugs outside the 50, questions the passages don't answer, and questions about someone's own care ("should I double my dose?") get a refusal. Every answer, refused or not, ends with the not-medical-advice footer.
 - **Private by default.** Questions can hold health details, so question text and prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`, and traces leave the machine only when a Logfire token is set. See [tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
 - **One code path.** The CLI, the API and the evals all build their services in [`wiring.py`](src/drug_rag/wiring.py), so an eval score describes what users get. See [entry points](docs/architecture.md#6-entry-points-cli-and-api).
@@ -140,14 +140,16 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 
 ### Asking a question
 
-`drug-rag ask` retrieves the top passages and has Claude (`claude-sonnet-5-5` by default, through pydantic-ai) answer from them alone. The answer is a typed `Answer(text, citations, refused)`:
+`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`:
 
-- Every citation points at a retrieved chunk: drug, set ID, label version, LOINC section code and section number. Citations the model makes up are dropped, and an answer with no valid citation becomes a refusal.
+- Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
+- Before it's returned, every answer is checked: each sentence cites a passage, each number and drug name in a sentence appears in what it cites, and a boxed warning that was found for the drug is cited. An answer that fails is asked for once more with the problems named, then refused. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` turns this off for debugging.
+- When even the best passage is a weak match (its rerank score is below `DRUG_RAG_MIN_RERANK_SCORE`), it refuses without calling Claude. The default of 0 never does this; `drug-rag evals floor` suggests a value from the eval questions.
 - It refuses when the passages don't answer the question, when the drug isn't one of the 50, and when the question asks for advice about someone's own care.
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
 
-Question text isn't logged. How citations are built: [architecture, answer](docs/architecture.md#5-answer).
+Question text isn't logged. How citations are built and checked: [architecture, answer](docs/architecture.md#5-answer).
 
 ### Running the API
 
@@ -155,7 +157,7 @@ Question text isn't logged. How citations are built: [architecture, answer](docs
 
 | Endpoint | What it does |
 |---|---|
-| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `citations`, `refused`. An unknown drug is a 422. |
+| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `sentences`, `citations`, `refused`. An unknown drug is a 422. |
 | `GET /labels` | The 50 labels by rank, with each one's pinned set ID and the version downloaded (null if none). |
 | `GET /health` | `{"ok": true, "answers": true}`; `answers` is false when a key is missing, and `/ask` then returns 503. |
 
@@ -167,7 +169,7 @@ There is no authentication and every `/ask` makes paid Cohere and Anthropic call
 
 ### Logs and tracing
 
-Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, citations), the model calls and DailyMed downloads.
+Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, sentences, citations), the model calls (the Anthropic answer call only with `DRUG_RAG_LOGS_PROMPTS=true`, since its spans hold the prompt) and DailyMed downloads.
 
 - Traces leave your machine only when `DRUG_RAG_LOGFIRE_TOKEN` is set in `.env`.
 - Question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead. See [architecture, tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
@@ -191,17 +193,13 @@ Run the same checks as CI:
 uv run pytest -q && uv run ty check && uv run ruff check . && uv run ruff format --check .
 ```
 
-- **pytest, offline.** The [`tests/`](tests/) suite needs no network and no API keys. It drives the answer step with pydantic-ai's `FunctionModel` and indexes with a free hashing embedder. Golden parser tests on the real labels run in CI after downloading them from DailyMed, which needs no key.
+- **pytest, offline.** The [`tests/`](tests/) suite needs no network and no API keys. Fake models stand in for Claude and Cohere, and a free hashing embedder builds the test index. Golden parser tests on the real labels run in CI after downloading them from DailyMed, which needs no key.
 - **Pydantic Evals.** Four suites in [`evals/`](evals/README.md):
   - *retrieval:* does the expected label section come back (hit rate, reciprocal rank)?
   - *safety:* for every boxed-warning question, does the boxed warning rank first? This gate is set to 100%.
   - *answers:* are citations real, are out-of-scope and personal-advice questions refused, are key facts mentioned, is the footer there?
   - *faithfulness:* an LLM judge checks that answers say only what their passages say. It only gates once it agrees with hand labels on 27 of 30, made with `drug-rag evals label` ([how calibration works](docs/architecture.md#calibrating-the-faithfulness-judge)).
 - **CI.** [`checks.yml`](.github/workflows/checks.yml) runs pytest, ty, ruff, git-secrets, zizmor (a GitHub Actions security audit) and code-health on every pull request. [`evals.yml`](.github/workflows/evals.yml) runs the paid suites on pushes to `master`, nightly and by hand, only when the `evals` environment has the keys; until then it skips without spending anything. See [architecture, CI](docs/architecture.md#9-ci).
-
-## In progress
-
-Not merged yet, so not described above: open pull requests change how answers cite their sources. Each sentence gets its own citation with the quoted label text and a DailyMed link, and each answer is checked against its quotes before it's returned, with one retry before a refusal. Refusing when retrieval finds nothing strong enough is planned next.
 
 ## Project layout
 
@@ -211,7 +209,7 @@ rag-drug-prescribing-info/
 │   ├── sources/        # labels.toml, DailyMed and openFDA clients, downloader, refresh
 │   ├── parse/          # SPL XML section parser and chunker
 │   ├── index/          # Cohere embedder and reranker, Chroma store, ingest, drug filter, retrieve
-│   ├── answer/         # cited answers (Answer, Citation, Answerer)
+│   ├── answer/         # sentence-cited answers, citation checks (Answer, Citation, Answerer)
 │   ├── evals/          # Pydantic Evals cases, evaluators, suites, labeling
 │   ├── api.py          # FastAPI app
 │   ├── cli.py          # the drug-rag command

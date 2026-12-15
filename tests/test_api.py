@@ -9,7 +9,13 @@ from uuid import UUID
 import httpx2
 import pytest
 
-from drug_rag.answer.answer import FOOTER, Answer, Citation
+from drug_rag.answer.answer import (
+    FOOTER,
+    Answer,
+    Citation,
+    CitedSentence,
+    dailymed_url,
+)
 from drug_rag.api import MAX_QUESTION_CHARS, AskFn, create_app
 from drug_rag.index.drugs import UnknownDrugError
 from drug_rag.index.search import Question
@@ -46,20 +52,28 @@ CATALOG = Catalog.model_validate(
     }
 )
 
+CITATION = Citation(
+    chunk_id=f"{SET_ID}:12:34066-1:1",
+    slug="eliquis",
+    brand="Eliquis",
+    set_id=str(SET_ID),
+    version=12,
+    effective_date=dt.date(2026, 3, 1),
+    loinc_code="34066-1",
+    section_number=None,
+    section="BOXED WARNING",
+    quote="Premature discontinuation increases the risk of thrombotic events.",
+    dailymed_url=dailymed_url(str(SET_ID)),
+)
 ANSWER = Answer(
-    text=f"Eliquis has a boxed warning about stopping early. [1]\n\n{FOOTER}",
-    citations=[
-        Citation(
-            chunk_id=f"{SET_ID}:12:34066-1:0",
-            slug="eliquis",
-            brand="Eliquis",
-            set_id=str(SET_ID),
-            version=12,
-            loinc_code="34066-1",
-            section_number=None,
-            section="BOXED WARNING",
+    text=f"Eliquis has a boxed warning about stopping early.\n\n{FOOTER}",
+    sentences=[
+        CitedSentence(
+            text="Eliquis has a boxed warning about stopping early.",
+            citations=[CITATION],
         )
     ],
+    citations=[CITATION],
     refused=False,
 )
 

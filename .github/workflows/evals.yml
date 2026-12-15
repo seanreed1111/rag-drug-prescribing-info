@@ -78,10 +78,12 @@ jobs:
         env:
           DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
           DRUG_RAG_ANTHROPIC_API_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY }}
+          DRUG_RAG_MIN_RERANK_SCORE: ${{ vars.DRUG_RAG_MIN_RERANK_SCORE }}  # unset means 0, never refuse
         run: uv run drug-rag evals run --suite answers
       - name: Faithfulness suite
         if: (success() || failure()) && github.event_name != 'push' && env.HAS_KEY == 'true' && env.HAS_ANSWER_KEY == 'true' && hashFiles('data/manifest.json') != ''
         env:
           DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
           DRUG_RAG_ANTHROPIC_API_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY }}
+          DRUG_RAG_MIN_RERANK_SCORE: ${{ vars.DRUG_RAG_MIN_RERANK_SCORE }}  # unset means 0, never refuse
         run: uv run drug-rag evals run --suite faithfulness

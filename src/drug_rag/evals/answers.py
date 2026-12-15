@@ -1,4 +1,4 @@
-"""Answer suite: citations are real, refusals happen when they should, the footer is there.
+"""Answer suite: citations and quotes are real, answers pass the runtime checks, refusals happen when they should, the footer is there.
 
 All checks here are deterministic and gate the run. The LLM-judged faithfulness
 suite is in faithfulness.py and only gates once the judge agrees with hand labels.
@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_evals import Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 
-from drug_rag.answer.answer import FOOTER, Answer
+from drug_rag.answer.answer import FOOTER, Answer, dailymed_url
+from drug_rag.answer.checks import ProblemKind
 from drug_rag.evals.cases import DATASETS_DIR, ExpectedSource
 from drug_rag.index.search import Question
 
@@ -42,7 +43,7 @@ type Ctx = EvaluatorContext[Question, Answer, AnswerCaseMeta]
 
 @dataclass
 class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
-    """Every citation names a chunk that retrieval actually returned."""
+    """Every citation, in every sentence, names a chunk that retrieval actually returned."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
@@ -52,6 +53,73 @@ class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
                 c.chunk_id in retrieved for c in ctx.output.citations
             )
         }
+
+
+@dataclass
+class QuoteInChunk(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """Every quoted paragraph is in the text of the chunk it cites."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        raw = ctx.attributes.get("cited_passages") or {}
+        passages = {str(k): str(v) for k, v in dict(raw).items()}
+        return {
+            "quote_in_chunk": all(
+                c.chunk_id in passages
+                and all(p in passages[c.chunk_id] for p in c.quote.split("\n\n"))
+                for c in ctx.output.citations
+            )
+        }
+
+
+@dataclass
+class CitationLinkValid(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """Every DailyMed link is built from the citation's own set ID."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        return {
+            "citation_link_valid": all(
+                c.dailymed_url == dailymed_url(c.set_id) for c in ctx.output.citations
+            )
+        }
+
+
+_CHECK_METRICS = {
+    ProblemKind.NO_CITATION: "sentences_cited",
+    ProblemKind.NUMBER: "numbers_supported",
+    ProblemKind.DRUG: "drugs_supported",
+    ProblemKind.BOXED_WARNING: "boxed_warning_cited",
+}
+
+
+@dataclass
+class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """The returned answer passes each runtime check; how often the first try did.
+
+    A returned answer only fails a check when checks are skipped, since otherwise it
+    is retried and then refused. ``passes_checks_first_try`` shows how often a retry
+    was needed.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        failed = set(ctx.attributes.get("answer_problems") or [])
+        first_try = ctx.attributes.get("first_try_problems") or []
+        scores = {name: kind not in failed for kind, name in _CHECK_METRICS.items()}
+        return {**scores, "passes_checks_first_try": not first_try}
+
+
+@dataclass
+class NoFalseAbstain(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """A question that should be answered wasn't refused by the rerank-score floor."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None:
+            return {}
+        abstained = bool(ctx.attributes.get("abstained"))
+        return {"no_false_abstain": ctx.metadata.should_refuse or not abstained}
 
 
 @dataclass
@@ -104,6 +172,10 @@ class HasFooter(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 CUSTOM_ANSWER_EVALUATORS = (
     CitationsExist,
+    QuoteInChunk,
+    CitationLinkValid,
+    AnswerChecks,
+    NoFalseAbstain,
     CitesExpectedSource,
     RefusalCorrect,
     MustMention,
@@ -123,6 +195,10 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
         cases=list(cases.cases),
         evaluators=[
             CitationsExist(),
+            QuoteInChunk(),
+            CitationLinkValid(),
+            AnswerChecks(),
+            NoFalseAbstain(),
             CitesExpectedSource(),
             RefusalCorrect(),
             MustMention(),

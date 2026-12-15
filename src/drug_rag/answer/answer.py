@@ -1,21 +1,29 @@
-"""Cited answers from label passages, with refusals and a not-medical-advice footer.
+"""Answers cited sentence by sentence from label passages, with refusals and a footer.
 
-The model sees numbered passages and returns which numbers it relied on. Citations
-are then built from the retrieved chunks themselves, so a citation can never name
-a chunk that wasn't retrieved. Personal-advice questions and questions the
-passages don't answer are refused.
+Each retrieved chunk goes to the model as a search result, one block per paragraph.
+The reply starts with ``STATUS: answer`` or ``STATUS: refuse``; the rest is split into
+sentences, and each sentence carries the paragraphs the model cited for it. A quote
+is always the cited paragraphs of a chunk that was retrieved, taken from what we
+sent, so it can't be invented. Personal-advice questions, questions the passages
+don't answer and replies with no citation are refused, and so are questions whose
+best passage reranks below the floor, without asking the model. Every answer goes
+through checks.py; one that fails is retried once with the problems spelled out,
+then refused.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import datetime as dt
+import re
+from dataclasses import dataclass, field
 
 import logfire
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_ai import Agent
-from pydantic_ai.models import Model
 from pydantic_evals import set_eval_attribute
 
+from drug_rag.answer import checks
+from drug_rag.answer.citing import CitingModel, Reply, Source, Span
+from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question, RetrieveFn, RetrievedChunk
 from drug_rag.tracing import question_attrs
 
@@ -24,57 +32,87 @@ FOOTER = (
     "Ask a doctor or pharmacist about your own care."
 )
 NO_PASSAGES = "I couldn't find this in the 50 drug labels I have."
+NO_ANSWER = "The label passages I found don't clearly answer this."
+UNSUPPORTED = (
+    "I couldn't write an answer that the label passages I found fully support."
+)
+WEAK_MATCH = (
+    "The label passages I found don't match this question closely enough to answer it."
+)
+DAILYMED_LABEL_URL = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid={set_id}"
 
 INSTRUCTIONS = """\
-You answer questions about prescription drugs using only the numbered passages
-from FDA prescribing labels that come with each question.
+You answer questions about prescription drugs using only the FDA prescribing label
+passages that come with each question as search results.
+
+Reply in plain text. The first line is exactly one of:
+STATUS: answer
+STATUS: refuse
+Then write the answer, or one short sentence on why you can't answer.
 
 - Use only facts stated in the passages. Never add facts from your own knowledge.
-- List in `cited` the numbers of every passage you used. Each claim must come from
-  a cited passage.
-- If a cited drug has a boxed warning in the passages that bears on the question,
-  say so first.
-- Set `refused` to true, with a short `refusal_reason`, when:
-  - the passages don't answer the question, or it asks about a drug they don't cover;
-  - the question asks what the person themself should do (start, stop, change or
-    double a dose, mix medicines, whether a drug is safe for them). Say they should
-    ask their doctor or pharmacist.
-- Keep answers short and plain. Don't add a disclaimer; one is added for you.
+- Cite the passage for every sentence of an answer. Write numbers, doses and drug
+  names exactly as the cited passage does.
+- If a drug in your answer has a boxed warning in the passages that bears on the
+  question, say so first and cite it.
+- Refuse when the passages don't answer the question, when it asks about a drug they
+  don't cover, or when it asks what the person themself should do (start, stop,
+  change or double a dose, mix medicines, whether a drug is safe for them). Then say
+  they should ask their doctor or pharmacist.
+- Keep answers short and plain. No headings or bullet points. Don't add a disclaimer;
+  one is added for you.
 """
+
+_STATUS = re.compile(r"\A\s*STATUS:\s*(answer|refuse)[ \t]*(?:\n|\Z)", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
+_WORD = re.compile(r"\w")
+
+
+def dailymed_url(set_id: str) -> str:
+    """DailyMed's page for a label's set ID. It shows DailyMed's current version."""
+    return DAILYMED_LABEL_URL.format(set_id=set_id)
 
 
 class Citation(BaseModel):
+    """One cited range of label paragraphs."""
+
     model_config = ConfigDict(frozen=True)
 
     chunk_id: str
     slug: str
     brand: str
     set_id: str
-    version: int
+    version: int = Field(description="The label version that was indexed.")
+    effective_date: dt.date = Field(description="Effective date of that version.")
     loinc_code: str
     section_number: str | None
     section: str = Field(
         description="Section heading path, e.g. 5 WARNINGS > 5.1 Bleeding Risk."
     )
+    quote: str = Field(description="The cited label text, word for word.")
+    dailymed_url: str = Field(
+        description="The label on DailyMed, which shows its current version."
+    )
+
+
+class CitedSentence(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    citations: list[Citation]
 
 
 class Answer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    text: str
-    citations: list[Citation]
-    refused: bool
-
-
-class Draft(BaseModel):
-    """What the model returns."""
-
-    text: str = Field(
-        description="The answer, or a short note on why you can't answer."
+    text: str = Field(description="The whole answer, or the refusal, plus the footer.")
+    sentences: list[CitedSentence] = Field(
+        description="The answer sentence by sentence; empty when refused."
     )
-    cited: list[int] = Field(default_factory=list, description="Passage numbers used.")
-    refused: bool = False
-    refusal_reason: str | None = None
+    citations: list[Citation] = Field(
+        description="Every citation in the sentences, once each."
+    )
+    refused: bool
 
 
 @dataclass(frozen=True)
@@ -82,6 +120,13 @@ class Answered:
     answer: Answer
     retrieved: list[RetrievedChunk]
     cited: list[RetrievedChunk]
+    problems: list[checks.Problem] = field(default_factory=list)
+    """What the returned answer fails; empty unless checks are skipped."""
+    first_try: list[checks.Problem] = field(default_factory=list)
+    """What the first answer failed; a retry happened when this isn't empty."""
+    top_rerank_score: float | None = None
+    abstained: bool = False
+    """Refused because the best passage reranked below the floor; the model wasn't asked."""
 
     @property
     def cited_passages(self) -> dict[str, str]:
@@ -95,12 +140,14 @@ def _section(hit: RetrievedChunk) -> str:
     return path if sep else hit.metadata.section_title
 
 
-def passages_prompt(question: Question, hits: list[RetrievedChunk]) -> str:
-    blocks = [f"[{i}] {hit.text}" for i, hit in enumerate(hits, start=1)]
-    return "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question.text}"
+def source_of(hit: RetrievedChunk) -> Source:
+    """The chunk as a search result: its header as the title, one block per paragraph."""
+    header, _, body = hit.text.partition("\n\n")
+    blocks = tuple(b for b in body.split("\n\n") if b.strip())
+    return Source(id=hit.id, title=header, blocks=blocks or (hit.text,))
 
 
-def _citation(hit: RetrievedChunk) -> Citation:
+def _citation(hit: RetrievedChunk, source: Source, span: Span) -> Citation:
     m = hit.metadata
     return Citation(
         chunk_id=hit.id,
@@ -108,18 +155,139 @@ def _citation(hit: RetrievedChunk) -> Citation:
         brand=m.brand,
         set_id=str(m.set_id),
         version=m.version,
+        effective_date=m.effective_date,
         loinc_code=m.loinc_code,
         section_number=m.section_number,
         section=_section(hit),
+        quote="\n\n".join(source.blocks[span.start : span.end]),
+        dailymed_url=dailymed_url(str(m.set_id)),
     )
 
 
-class Answerer:
-    """Retrieve, then ask the model for a cited answer."""
+def sentence_bounds(text: str, start: int = 0) -> list[tuple[int, int]]:
+    """``(start, end)`` of each sentence or line in ``text[start:]``, trimmed."""
+    bounds = []
+    for line in re.finditer(r"[^\n]+", text[start:]):
+        offset = start + line.start()
+        cuts: list[int | None] = [
+            0,
+            *(m.end() for m in _SENTENCE_END.finditer(line.group())),
+            None,
+        ]
+        for a, b in zip(cuts, cuts[1:]):
+            piece = line.group()[a:b]
+            first = offset + (a or 0)
+            s = first + (len(piece) - len(piece.lstrip()))
+            e = first + len(piece.rstrip())
+            if e > s:
+                bounds.append((s, e))
+    return bounds
 
-    def __init__(self, retriever: RetrieveFn, model: Model | str) -> None:
+
+@dataclass(frozen=True)
+class Parsed:
+    """A reply split into its status and its sentences, each with the spans it cites."""
+
+    status: str | None
+    body: str
+    sentences: list[tuple[str, list[Span]]]
+
+
+def parse_reply(reply: Reply) -> Parsed:
+    full = "".join(p.text for p in reply.parts)
+    offsets: list[tuple[int, int, tuple[Span, ...]]] = []
+    at = 0
+    for part in reply.parts:
+        offsets.append((at, at + len(part.text), part.spans))
+        at += len(part.text)
+    match = _STATUS.match(full)
+    status = match.group(1).lower() if match else None
+    start = match.end() if match else 0
+    sentences = []
+    for s, e in sentence_bounds(full, start):
+        spans: dict[Span, None] = {}
+        for ps, pe, part_spans in offsets:
+            if _WORD.search(full[max(s, ps) : min(e, pe)]):
+                spans.update(dict.fromkeys(part_spans))
+        sentences.append((full[s:e], list(spans)))
+    return Parsed(status=status, body=full[start:].strip(), sentences=sentences)
+
+
+def _inside(span: Span, sources: list[Source]) -> bool:
+    """The span names paragraphs of a source that was sent; anything else is dropped."""
+    if not 0 <= span.source < len(sources):
+        return False
+    return 0 <= span.start < span.end <= len(sources[span.source].blocks)
+
+
+def _refusal(text: str) -> Answer:
+    return Answer(text=f"{text}\n\n{FOOTER}", sentences=[], citations=[], refused=True)
+
+
+def build_answer(
+    reply: Reply, hits: list[RetrievedChunk], sources: list[Source]
+) -> tuple[Answer, list[RetrievedChunk]]:
+    """The answer and the chunks it cites. Refused unless the model answered with citations."""
+    parsed = parse_reply(reply)
+    sentences = [
+        CitedSentence(
+            text=text,
+            citations=[
+                _citation(hits[span.source], sources[span.source], span)
+                for span in spans
+                if _inside(span, sources)
+            ],
+        )
+        for text, spans in parsed.sentences
+    ]
+    citations = list(dict.fromkeys(c for s in sentences for c in s.citations))
+    if reply.declined or parsed.status != "answer" or not citations:
+        reason = parsed.body if parsed.status == "refuse" else ""
+        return _refusal(reason or NO_ANSWER), []
+    by_id = {h.id: h for h in hits}
+    cited = [by_id[cid] for cid in dict.fromkeys(c.chunk_id for c in citations)]
+    answer = Answer(
+        text=f"{parsed.body}\n\n{FOOTER}",
+        sentences=sentences,
+        citations=citations,
+        refused=False,
+    )
+    return answer, cited
+
+
+def top_rerank_score(hits: list[RetrievedChunk]) -> float | None:
+    """The best rerank score, or None when the hits weren't reranked."""
+    scores = [h.rerank_score for h in hits if h.rerank_score is not None]
+    return max(scores, default=None)
+
+
+def _kinds(problems: list[checks.Problem]) -> list[str]:
+    return [str(p.kind) for p in problems]
+
+
+class Answerer:
+    """Retrieve, ask for an answer cited sentence by sentence, then check it.
+
+    An answer that fails the checks is asked for once more with the problems named,
+    and refused if it fails again. ``skips_checks`` returns it as it is instead. When
+    the best hit's rerank score is below ``min_rerank_score`` the question is refused
+    without asking the model; hits without rerank scores are never refused this way.
+    """
+
+    def __init__(
+        self,
+        retriever: RetrieveFn,
+        model: CitingModel,
+        *,
+        drugs: DrugMatcher,
+        skips_checks: bool = False,
+        min_rerank_score: float = 0.0,
+    ) -> None:
         self._retrieve = retriever
-        self._agent = Agent(model, output_type=Draft, instructions=INSTRUCTIONS)
+        self._model = model
+        self._drugs = drugs
+        self._skips_checks = skips_checks
+        self._min_rerank_score = min_rerank_score
 
     async def __call__(self, question: Question) -> Answer:
         with logfire.span("answer", **question_attrs(question.text)) as span:
@@ -127,41 +295,61 @@ class Answerer:
             span.set_attributes(
                 {
                     "refused": answered.answer.refused,
+                    "sentences": len(answered.answer.sentences),
                     "citations": [c.chunk_id for c in answered.answer.citations],
+                    "retried": bool(answered.first_try),
+                    "first_try_problems": _kinds(answered.first_try),
+                    "problems": _kinds(answered.problems),
+                    "abstained": answered.abstained,
+                    "top_rerank_score": answered.top_rerank_score,
                 }
             )
         set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
         set_eval_attribute("cited_passages", answered.cited_passages)
+        set_eval_attribute("first_try_problems", _kinds(answered.first_try))
+        set_eval_attribute("answer_problems", _kinds(answered.problems))
+        set_eval_attribute("abstained", answered.abstained)
+        set_eval_attribute("top_rerank_score", answered.top_rerank_score)
         return answered.answer
+
+    async def _ask(
+        self,
+        question: Question,
+        hits: list[RetrievedChunk],
+        sources: list[Source],
+        feedback: str | None = None,
+    ) -> tuple[Answer, list[RetrievedChunk], list[checks.Problem]]:
+        reply = await self._model(
+            instructions=INSTRUCTIONS,
+            sources=sources,
+            question=question.text,
+            feedback=feedback,
+        )
+        answer, cited = build_answer(reply, hits, sources)
+        return answer, cited, checks.check_answer(answer, hits, self._drugs)
 
     async def answer(self, question: Question) -> Answered:
         """The answer plus the chunks behind it, for evals and calibration."""
         hits = (await self._retrieve(question)).hits
         if not hits:
+            return Answered(answer=_refusal(NO_PASSAGES), retrieved=[], cited=[])
+        top = top_rerank_score(hits)
+        if top is not None and top < self._min_rerank_score:
             return Answered(
-                answer=Answer(
-                    text=f"{NO_PASSAGES}\n\n{FOOTER}", citations=[], refused=True
-                ),
-                retrieved=[],
-                cited=[],
+                _refusal(WEAK_MATCH), hits, [], top_rerank_score=top, abstained=True
             )
-        run = await self._agent.run(passages_prompt(question, hits))
-        draft = run.output
-        cited = [hits[n - 1] for n in dict.fromkeys(draft.cited) if 1 <= n <= len(hits)]
-        refused = draft.refused or not cited
-        text = draft.text
-        if (
-            refused
-            and draft.refusal_reason is not None
-            and draft.refusal_reason not in text
-        ):
-            text = f"{text}\n\n{draft.refusal_reason}"
+        sources = [source_of(h) for h in hits]
+        answer, cited, problems = await self._ask(question, hits, sources)
+        if not problems or self._skips_checks:
+            return Answered(
+                answer, hits, cited, problems, first_try=problems, top_rerank_score=top
+            )
+        first_try = problems
+        answer, cited, problems = await self._ask(
+            question, hits, sources, checks.feedback(problems, answer)
+        )
+        if problems:
+            answer, cited, problems = _refusal(UNSUPPORTED), [], []
         return Answered(
-            answer=Answer(
-                text=f"{text}\n\n{FOOTER}",
-                citations=[] if refused else [_citation(h) for h in cited],
-                refused=refused,
-            ),
-            retrieved=hits,
-            cited=[] if refused else cited,
+            answer, hits, cited, problems, first_try=first_try, top_rerank_score=top
         )

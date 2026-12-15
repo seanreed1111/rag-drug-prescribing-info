@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
+    "anthropic>=2.21.0",
     "chromadb>=1.5.9",
     "cohere>=7.3.2",
     "fastapi>=0.168.1",

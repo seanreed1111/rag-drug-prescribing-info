@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 from pydantic_evals import Case
 
-from drug_rag.answer.answer import Answer, Draft
+from collections.abc import Sequence
+
+from drug_rag.answer.answer import Answer
+from drug_rag.answer.citing import Reply, Source, Span
 from drug_rag.evals.answers import AnswerCaseMeta, load_answer_cases
 from drug_rag.evals.cases import (
     CONTRAINDICATIONS,
@@ -39,7 +42,14 @@ from drug_rag.evals.suites import averages, run_faithfulness_suite
 from drug_rag.index.search import Question
 from drug_rag.parse.spl import BOXED_WARNING
 from drug_rag.settings import Settings
-from tests.test_answer import _answerer, _cite_boxed_warning, scripted
+from tests.fakes import (
+    ScriptedModel,
+    answer,
+    cite_boxed_warning,
+    make_answerer,
+    refuse,
+    scripted_agent,
+)
 
 INVENTED = "Take it with grapefruit."
 
@@ -67,15 +77,16 @@ def _label(answer: str, faithful: bool | None) -> LabeledAnswer:
 async def test_faithfulness_suite_judges_answers_and_skips_refusals(
     settings: Settings, examplol_xml: bytes
 ) -> None:
-    def model(prompt: str) -> Draft:
-        if "should I" in prompt:
-            return Draft(text="", refused=True, refusal_reason="Ask your doctor.")
-        text = "Examplol is a tablet."
-        if "grapefruit" in prompt:
-            text = f"{text} {INVENTED}"
-        return Draft(text=text, cited=[1])
+    def model(sources: Sequence[Source], question: str) -> Reply:
+        if "should I" in question:
+            return refuse("Ask your doctor.")
+        if "grapefruit" in question:
+            return answer(("Examplol is a tablet. ", Span(0, 0, 1)), INVENTED)
+        return answer(("Examplol is a tablet.", Span(0, 0, 1)))
 
-    answerer = await _answerer(settings, examplol_xml, scripted(model))
+    answerer = await make_answerer(
+        settings, examplol_xml, ScriptedModel(model), skips_checks=True
+    )
     meta = AnswerCaseMeta(should_refuse=False)
     cases: list[Case[Question, Answer, AnswerCaseMeta]] = [
         Case(
@@ -92,7 +103,7 @@ async def test_faithfulness_suite_judges_answers_and_skips_refusals(
             metadata=meta,
         ),
     ]
-    report = await run_faithfulness_suite(cases, answerer, scripted(_judge))
+    report = await run_faithfulness_suite(cases, answerer, scripted_agent(_judge))
     assert report.failures == []
     assert averages(report) == {"faithful": 0.5}
     by_name = {c.name: c for c in report.cases}
@@ -116,7 +127,7 @@ async def test_calibrate_counts_agreement() -> None:
         _label("Fine.", False),  # the person disagrees with the judge here
     ]
     result = await calibrate(
-        labels, Judge(scripted(_judge)), judge_model="judge", labels_sha="abc"
+        labels, Judge(scripted_agent(_judge)), judge_model="judge", labels_sha="abc"
     )
     assert (result.agreed, result.total) == (2, 3)
     assert (result.labeled_faithful, result.labeled_unfaithful) == (1, 2)
@@ -127,7 +138,7 @@ async def test_calibrate_needs_every_answer_labeled() -> None:
     with pytest.raises(UnlabeledError):
         await calibrate(
             [_label("Fine.", None)],
-            Judge(scripted(_judge)),
+            Judge(scripted_agent(_judge)),
             judge_model="judge",
             labels_sha="abc",
         )
@@ -198,7 +209,9 @@ def test_labels_round_trip(tmp_path: Path) -> None:
 async def test_to_label_keeps_cited_passages(
     settings: Settings, examplol_xml: bytes
 ) -> None:
-    answerer = await _answerer(settings, examplol_xml, scripted(_cite_boxed_warning))
+    answerer = await make_answerer(
+        settings, examplol_xml, ScriptedModel(cite_boxed_warning)
+    )
     question = Question(text="What is the boxed warning?")
     case: Case[Question, Answer, AnswerCaseMeta] = Case(
         name="examplol-boxed-warning",

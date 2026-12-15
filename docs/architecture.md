@@ -32,7 +32,7 @@ flowchart LR
     Q[question] --> F[drug filter]
     F --> V
     V --> RR[Cohere rerank]
-    RR --> A[Claude answer<br/>with citations]
+    RR --> A[Claude answer<br/>cited per sentence]
     A --> OUT[Answer + footer]
 ```
 
@@ -74,13 +74,32 @@ flowchart TD
 
 ## 5. Answer
 
-- `src/drug_rag/answer/answer.py::117` (`Answerer`) numbers the retrieved passages and asks Claude, through pydantic-ai, for a `Draft` that lists the passage numbers it used.
-- Citations are built from the retrieved chunks, so a citation can't name a chunk that wasn't retrieved. No valid citation means a refusal. Personal-advice questions are refused.
-- Every answer ends with the not-medical-advice footer.
+```mermaid
+sequenceDiagram
+    participant A as Answerer
+    participant M as AnthropicCitingModel
+    participant C as Claude (claude-sonnet-5-5)
+    A->>A: source_of(hit): header as title,<br/>one block per paragraph
+    A->>M: instructions, sources, question
+    M->>C: search_result blocks, citations on
+    C-->>M: STATUS line + text blocks<br/>with search_result_location
+    M-->>A: Reply: parts with block spans
+    A->>A: parse_reply: sentences + spans<br/>build_answer: quotes from what was sent
+```
+
+- `src/drug_rag/answer/answer.py::136` (`source_of`) turns each retrieved chunk into a search result: the chunk ID as `source`, its header path as `title`, and one text block per paragraph (the blank-line boundaries the chunker already uses). A text block is the smallest unit Claude can cite.
+- `src/drug_rag/answer/citing.py::116` (`AnthropicCitingModel`) calls the Messages API through the anthropic SDK, not pydantic-ai: citations can't run with structured output, and pydantic-ai doesn't pass search-result citations through. It sends the server-side refusal fallback (`fallbacks: "default"`), and a reply that still ends in a refusal or hits `max_tokens` counts as declined. `src/drug_rag/answer/citing.py::98` (`reply_from_content`) keeps only citations whose index, source ID and block range point inside what was sent. `CitingModel` is the Protocol; tests use a scripted fake (`tests/fakes.py`).
+- The reply is plain text that starts with `STATUS: answer` or `STATUS: refuse`. `src/drug_rag/answer/answer.py::189` (`parse_reply`) splits the rest into sentences and gives each sentence the spans of every reply part that overlaps it.
+- `src/drug_rag/answer/answer.py::220` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::72`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
+- An answer is refused when the model refuses or declines, the STATUS line is missing, or no sentence has a valid citation. Personal-advice questions are refused.
+- `src/drug_rag/answer/checks.py::105` (`check_answer`) then checks the answer against what it cites: every sentence cites a passage; every number in a sentence appears in its cited quotes or section titles; every drug it names is named there or is the cited label's own drug; and when a boxed warning (the section or its Highlights excerpt) was retrieved for a drug the answer cites, the answer cites it. Numbers are compared without thousands separators, so "1,000" matches "1000".
+- Before any of that, `src/drug_rag/answer/answer.py::258` (`top_rerank_score`) takes the best rerank score of the hits. When it's below `DRUG_RAG_MIN_RERANK_SCORE` the question is refused ("The label passages I found don't match this question closely enough to answer it.") and Claude is never called. The default of 0 never refuses, and hits without rerank scores are never refused this way; settings reject a floor above 0 with `DRUG_RAG_SKIPS_RERANK=true`. `src/drug_rag/evals/floor.py::65` (`suggest_floor`), run by `drug-rag evals floor`, suggests a floor from the eval questions.
+- `src/drug_rag/answer/answer.py::268` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
+- `Answer` holds `text` (the whole answer plus footer), `sentences` (each a `CitedSentence` with its citations) and `citations` (each once). Every answer ends with the not-medical-advice footer.
 
 ## 6. Entry points: CLI and API
 
-- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::47`, `src/drug_rag/wiring.py::72`). The CLI and the API both use it.
+- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::49`, `src/drug_rag/wiring.py::74`). The CLI and the API both use it.
 - `src/drug_rag/cli.py::561` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
 - `src/drug_rag/api.py::80` (`create_app`) is the FastAPI app: `POST /ask`, `GET /labels`, `GET /health`. `drug-rag serve` binds to 127.0.0.1, since there is no auth and each `/ask` costs money.
 - Settings come from `src/drug_rag/settings.py` with the `DRUG_RAG_` prefix, read from `.env`. Empty values count as unset.
@@ -92,7 +111,7 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 | Suite | Checks | Runs |
 |---|---|---|
 | retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
-| answers | citations exist, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
+| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
 | faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
 
 ### Calibrating the faithfulness judge
@@ -117,7 +136,8 @@ flowchart LR
 ## 8. Tracing and privacy
 
 - `src/drug_rag/tracing.py::19` (`configure_tracing`) sends Logfire traces only when `DRUG_RAG_LOGFIRE_TOKEN` is set.
-- `src/drug_rag/tracing.py::38` (`question_attrs`) records a question's length, and its text only when `DRUG_RAG_LOGS_PROMPTS=true`. Never put question text in a log or span any other way.
+- Logfire's Anthropic spans always hold the prompt and reply, so the answer call is only instrumented when `DRUG_RAG_LOGS_PROMPTS=true`; otherwise the `answer` span records counts and chunk IDs.
+- `src/drug_rag/tracing.py::43` (`question_attrs`) records a question's length, and its text only when `DRUG_RAG_LOGS_PROMPTS=true`. Never put question text in a log or span any other way.
 
 ## 9. CI
 
@@ -129,6 +149,6 @@ flowchart LR
 | Step | Service | When |
 |---|---|---|
 | `ingest`, `refresh --apply` | Cohere embed | once per new label version |
-| `search`, `ask`, `/ask`, retrieval evals | Cohere embed + rerank | every question (rerank skippable) |
-| `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question |
+| `search`, `ask`, `/ask`, retrieval evals, `evals floor` | Cohere embed + rerank | every question (rerank skippable) |
+| `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question not refused by the rerank floor; twice when the first answer fails the checks |
 | everything else | none | |

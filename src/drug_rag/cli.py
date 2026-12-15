@@ -34,6 +34,13 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from drug_rag.answer.answer import FOOTER, Answer
+from drug_rag.evals.floor import (
+    DEFAULT_MAX_FALSE_ABSTAIN,
+    FloorPoint,
+    suggest_floor,
+    top_scores,
+)
 from drug_rag.evals.answers import load_answer_cases
 from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
 from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
@@ -397,6 +404,43 @@ def _calibration_problems(judge_model: str) -> list[str]:
     return calibration.gate_problems(judge_model, labels_sha256())
 
 
+class EvalsFloor(BaseModel):
+    """Suggest DRUG_RAG_MIN_RERANK_SCORE from the eval questions (paid Cohere calls only)."""
+
+    max_false_abstain: float = Field(
+        default=DEFAULT_MAX_FALSE_ABSTAIN,
+        ge=0.0,
+        lt=1.0,
+        description="Share of answerable questions the floor may refuse.",
+    )
+    max_concurrency: int = Field(default=4, ge=1, le=16)
+
+    async def cli_cmd(self) -> None:
+        settings = get_settings()
+        if settings.skips_rerank:
+            raise EvalProblemsError(
+                ["the floor needs rerank scores; unset DRUG_RAG_SKIPS_RERANK"]
+            )
+        points = [
+            FloorPoint(c.inputs, should_refuse=False)
+            for c in load_cases(HANDWRITTEN, GENERATED).cases
+        ] + [
+            FloorPoint(c.inputs, should_refuse=c.metadata.should_refuse)
+            for c in load_answer_cases().cases
+            if c.metadata is not None
+        ]
+        scored = await top_scores(
+            points,
+            wiring.retriever(settings, k=settings.answer_passages),
+            max_concurrency=self.max_concurrency,
+        )
+        suggestion = suggest_floor(scored, max_false_abstain=self.max_false_abstain)
+        print(suggestion.summary())
+        print(
+            f"To use it, set DRUG_RAG_MIN_RERANK_SCORE={suggestion.floor:.3f} in .env."
+        )
+
+
 class EvalsSampleFaithfulness(BaseModel):
     """Answer real questions, one kind of question in turn, and write them for a person to label."""
 
@@ -481,6 +525,25 @@ class EvalsCalibrate(BaseModel):
             print(f"- disagreed: {question}")
 
 
+def render_answer(answer: Answer) -> str:
+    """The answer with [n] after each sentence, then each source with its quote."""
+    if answer.refused:
+        return answer.text
+    numbers = {c: n for n, c in enumerate(answer.citations, start=1)}
+    lines = [
+        " ".join([s.text, *(f"[{numbers[c]}]" for c in s.citations)])
+        for s in answer.sentences
+    ]
+    lines += ["", FOOTER, ""]
+    for c, n in numbers.items():
+        lines.append(
+            f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version}, "
+            f"effective {c.effective_date}) {c.dailymed_url}"
+        )
+        lines += [f"    {line}" for line in c.quote.splitlines()]
+    return "\n".join(lines)
+
+
 class Ask(BaseModel):
     """Answer a question from the labels, with citations. Not medical advice."""
 
@@ -493,9 +556,7 @@ class Ask(BaseModel):
         answer = await wiring.answerer(get_settings())(
             Question(text=self.question, drug=self.drug)
         )
-        print(answer.text)
-        for n, c in enumerate(answer.citations, start=1):
-            print(f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version})")
+        print(render_answer(answer))
 
 
 class Serve(BaseModel):
@@ -530,6 +591,7 @@ class Evals(BaseModel):
     sample_faithfulness: CliSubCommand[EvalsSampleFaithfulness]
     label: CliSubCommand[EvalsLabel]
     calibrate: CliSubCommand[EvalsCalibrate]
+    floor: CliSubCommand[EvalsFloor]
 
     def cli_cmd(self) -> None:
         CliApp.run_subcommand(self)
