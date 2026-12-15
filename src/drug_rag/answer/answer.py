@@ -9,14 +9,13 @@ passages don't answer are refused.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_evals import set_eval_attribute
 
-from drug_rag.index.search import Question, RetrievalResult, RetrievedChunk
+from drug_rag.index.search import Question, RetrieveFn, RetrievedChunk
 
 FOOTER = (
     "This comes from FDA prescribing labels and is not medical advice. "
@@ -87,10 +86,6 @@ class Answered:
         return {h.id: h.text for h in self.cited}
 
 
-class Retriever(Protocol):
-    async def __call__(self, question: Question) -> RetrievalResult: ...
-
-
 def _section(hit: RetrievedChunk) -> str:
     """The section path from the chunk's header line, without the drug name."""
     header = hit.text.split("\n", 1)[0]
@@ -120,7 +115,7 @@ def _citation(hit: RetrievedChunk) -> Citation:
 class Answerer:
     """Retrieve, then ask the model for a cited answer."""
 
-    def __init__(self, retriever: Retriever, model: Model | str) -> None:
+    def __init__(self, retriever: RetrieveFn, model: Model | str) -> None:
         self._retrieve = retriever
         self._agent = Agent(model, output_type=Draft, instructions=INSTRUCTIONS)
 

@@ -65,10 +65,19 @@ Embedding costs money, so put your key in `.env` (see `.env.example`), never in 
 uv run drug-rag ingest --dry-run   # parse and chunk all 50 labels, print the chunk count; free
 uv run drug-rag ingest             # embed and index; needs DRUG_RAG_COHERE_API_KEY
 uv run drug-rag ingest --rebuild   # start over, e.g. after changing DRUG_RAG_EMBED_MODEL
-uv run drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
+uv run drug-rag search "What is the boxed warning for Eliquis?"
+uv run drug-rag search "What is the starting dose?" --drug semaglutide
 ```
 
-Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; other errors stop the run. `search` returns the closest chunks with their drug, section, set ID and label version.
+Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; other errors stop the run.
+
+`search`, `ask` and the evals share one retrieval path:
+
+1. **Drug filter:** when the question names any of the 50 drugs, by brand, generic or one ingredient of a combination, only those labels are searched. A question about semaglutide sees every semaglutide label and never tirzepatide's. `--drug` picks one yourself.
+2. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`).
+3. **Rerank** with Cohere `rerank-v5.0-fast` and keep the top 5. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+
+`search` prints each chunk with its drug, section, set ID, label version and score.
 
 ## Asking a question
 

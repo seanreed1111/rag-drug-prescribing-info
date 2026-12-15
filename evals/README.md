@@ -9,6 +9,8 @@ Retrieval, safety and answer suites in Pydantic Evals 2.81.0. Retrieval and safe
 | answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `HasFooter`, `RefusalCorrect`, `CitesExpectedSource`, `MustMention` | citations and footer 1.0, refusals 0.95 |
 | faithfulness | answerable answer cases plus every retrieval question | `Faithful`, an LLM judge (`claude-haiku-5-5`) | `faithful` 0.9, only once the judge is calibrated |
 
+Retrieval in every suite goes through the drug filter and the Cohere reranker, like the app does, so each case costs one embed and one rerank call. `DRUG_RAG_SKIPS_RERANK=true` measures vector order alone, which is how to see what the reranker adds.
+
 ## Datasets
 
 - `datasets/handwritten.yaml`: questions a person wrote and checked, mostly confusable drugs (semaglutide, tirzepatide, SGLT2s, PD-1s), generic names, dosing and contraindications. Add `source_quote` and `label_version` when you check a case against the label.

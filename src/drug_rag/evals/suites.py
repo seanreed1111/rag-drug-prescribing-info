@@ -28,10 +28,9 @@ from drug_rag.evals.evaluators import (
     RetrievalByCategory,
     SourceRank,
 )
-from drug_rag.index.search import Question, RetrievalResult
+from drug_rag.index.search import Question, RetrievalResult, RetrieveFn
 
 type Report = EvaluationReport[Question, RetrievalResult, CaseMeta]
-type RetrieveFn = Callable[[Question], Awaitable[RetrievalResult]]
 
 
 class Suite(StrEnum):

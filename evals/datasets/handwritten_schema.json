@@ -873,7 +873,7 @@
           "title": "Text",
           "type": "string"
         },
-        "brand": {
+        "drug": {
           "anyOf": [
             {
               "type": "string"
@@ -883,8 +883,8 @@
             }
           ],
           "default": null,
-          "description": "Limit the search to this brand, if the user picked one.",
-          "title": "Brand"
+          "description": "Limit the search to this brand or generic, if the user picked one.",
+          "title": "Drug"
         }
       },
       "required": [
@@ -901,6 +901,14 @@
           },
           "title": "Hits",
           "type": "array"
+        },
+        "drug_filter": {
+          "description": "Slugs the search was limited to, if any.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Drug Filter",
+          "type": "array"
         }
       },
       "required": [
@@ -915,16 +923,33 @@
           "title": "Id",
           "type": "string"
         },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
         "metadata": {
           "$ref": "#/$defs/ChunkMetadata"
         },
         "distance": {
           "title": "Distance",
           "type": "number"
+        },
+        "rerank_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rerank Score"
         }
       },
       "required": [
         "id",
+        "text",
         "metadata",
         "distance"
       ],

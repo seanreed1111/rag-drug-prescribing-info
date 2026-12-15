@@ -862,7 +862,7 @@
           "title": "Text",
           "type": "string"
         },
-        "brand": {
+        "drug": {
           "anyOf": [
             {
               "type": "string"
@@ -872,8 +872,8 @@
             }
           ],
           "default": null,
-          "description": "Limit the search to this brand, if the user picked one.",
-          "title": "Brand"
+          "description": "Limit the search to this brand or generic, if the user picked one.",
+          "title": "Drug"
         }
       },
       "required": [
