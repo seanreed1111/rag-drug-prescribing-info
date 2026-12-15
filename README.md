@@ -1,68 +1,119 @@
-# Drug Prescribing Information Dataset
+# Drug label Q&A: cited answers from FDA prescribing information
 
-A collection of FDA-approved prescribing information (package inserts) for 50 of the best-selling drugs (by 2024 sales) with US labels, intended for use in retrieval-augmented generation (RAG) experiments.
+A question-answering app for developers and health-tech teams that answers questions about 50 of the best-selling US prescription drugs using only their official FDA labels, and shows exactly which part of the label each answer came from.
 
-## Directory Structure
+> **Not for clinical use.** This is a portfolio and learning project. It is not a medical device, it has not been clinically validated, and its answers are not medical advice. Every answer ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
 
+## Why this exists
+
+General AI chatbots answer drug questions from whatever they absorbed in training. That can be out of date or simply wrong, and they rarely show where an answer came from. In medicine the source matters. The FDA-approved label (the package insert) is the reference document, its most serious warning (the "boxed warning") must never be missed, and drugs with similar names are easy to mix up: Ozempic and Mounjaro treat the same condition but are different medicines with different labels. Anyone building a health tool on top of AI runs into all three problems.
+
+This project shows one way to handle them. It downloads the official labels, splits them along their own section headings, and when a question comes in, searches only the labels of the drugs the question names. Claude, Anthropic's AI model, then answers from those passages alone, and every sentence of the answer comes with the exact label text it relies on. The quotes are taken from the passages the app sent, so the model can't invent a source. Each answer is checked before it's shown; one that cites badly gets one more try and is then refused. When the labels don't hold the answer, the search finds nothing close enough, or the question asks for personal medical advice, it says so instead of guessing. Automated evaluations check that the right sections come back and that boxed warnings always rank first.
+
+**Where it stands:** the whole pipeline is written, runs from a command line or a web API, and has an offline test suite that runs on every change. All 50 labels are pinned to versions a person reviewed. The quality evaluations that call the paid AI services haven't been run against the real index yet, so there are no measured scores to report.
+
+## Tech stack at a glance
+
+It's a retrieval-augmented generation (RAG) app: it retrieves label passages first, then asks a model to answer from them. Versions are the ones in `uv.lock`.
+
+| Layer | Technology | Why it's used |
+|---|---|---|
+| Language and tooling | Python 3.12, uv | One lockfile and one command runner (`uv run drug-rag ...`) for local work and CI |
+| Source data | DailyMed SPL XML, httpx2 2.18.1 | The FDA's structured label format carries section codes that PDFs don't; an async client downloads labels in parallel |
+| Parsing | Python's XML parser, LOINC section codes | Finds sections, including the boxed warning, by FDA code instead of by page formatting |
+| Embeddings | Cohere `embed-v5.0-pro` (cohere 7.3.2) | Turns label chunks and questions into vectors for search |
+| Vector store | Chroma 1.5.9 | A local index on disk, no server to run |
+| Reranking | Cohere `rerank-v5.0-fast` | Reorders 30 vector-search candidates by relevance before the model sees them |
+| Answers | Claude `claude-sonnet-5-5` via the anthropic SDK 2.21.0 | Anthropic's search-result citations tie each sentence to the label text it quotes |
+| API | FastAPI 0.168.1, uvicorn 0.56.0 | Async HTTP API with an OpenAPI page |
+| Config | pydantic 2.14.4, pydantic-settings 2.16.4 | Typed settings from `.env`, all prefixed `DRUG_RAG_` |
+| Evals | Pydantic Evals 2.81.0, pydantic-ai 2.81.0, `claude-haiku-5-5` as judge | Scores retrieval, safety and answers with the same code the app runs |
+| Observability | Logfire 6.2.0, structlog 26.1.0 | Traces and structured logs that leave question text out by default |
+| Reliability | tenacity 9.2.1 | Backoff when Cohere rate-limits or has an outage |
+| Quality checks | pytest 9.2.0, ty 1.4.0, ruff 0.17.7 | Tests, type checks, lint and format, the same locally and in CI |
+| CI | GitHub Actions, git-secrets 1.3.0, zizmor 1.33.1, code-health | Every pull request; actions pinned to commit SHAs with a read-only token |
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Design choices](#design-choices)
+- [Quick start](#quick-start)
+- [Reference](#reference): labels, index, refresh, asking, API, logs, evals
+- [Testing and CI](#testing-and-ci)
+- [Project layout](#project-layout)
+- [Data sources](#data-sources)
+- [License](#license)
+
+## How it works
+
+```mermaid
+flowchart LR
+    T[labels.toml<br/>50 pinned set IDs] --> D[download<br/>DailyMed SPL XML]
+    D --> P[parse by<br/>LOINC section]
+    P --> C[chunk by section]
+    C --> E[Cohere embed]
+    E --> V[(Chroma)]
+    Q[question] --> F[drug filter]
+    F --> V
+    V --> R[Cohere rerank]
+    R --> A[Claude answer<br/>from passages only]
+    A --> O[Answer + citations<br/>+ footer]
 ```
-drug-prescribing-info/
-├── README.md                  # This file
-├── top_50_drugs.md            # Ranked list of the top 50 drugs with sales data and indications
-├── pyproject.toml             # drug-rag project (uv + hatchling)
-├── chroma_db/                 # ChromaDB vector store (local, gitignored)
-├── data/                      # SPL XML labels (gitignored) and manifest.json
-├── src/drug_rag/              # drug-rag package and CLI
-│   ├── answer/                # sentence-cited answers via Anthropic search results (Answer, Citation, Answerer)
-│   ├── evals/                 # Pydantic Evals case models, evaluators and suites
-│   ├── index/                 # Cohere embedder, Chroma store, ingest and search
-│   ├── parse/                 # SPL XML section parser and chunker
-│   └── sources/               # labels.toml, DailyMed client, downloader
-├── tests/                     # drug-rag tests (no network, no keys)
-├── evals/                     # eval datasets, thresholds.toml, how to run them
-├── docs/                      # architecture.md: how the pipeline fits together
-├── plan/                      # Feb 2026 plans for the old PDF pipeline (historical)
-└── thoughts/                  # Feb 2026 research notes (historical)
-```
 
-## Data Contents
+1. **Pin the labels.** [`labels.toml`](src/drug_rag/sources/labels.toml) ties each of the 50 drugs to one DailyMed set ID that a person checked. `drug-rag download` fetches that exact label, never "the first search hit", and records its version and checksum in [`data/manifest.json`](data/manifest.json). [More](docs/architecture.md#1-labels-pin-download-refresh)
+2. **Parse by section.** [`parse/spl.py`](src/drug_rag/parse/spl.py) walks the XML by LOINC section code (the codes FDA uses for "Boxed Warning", "Dosage and Administration" and so on). The boxed warning, Highlights and Recent Major Changes stay as their own sections. [More](docs/architecture.md#2-parse-and-chunk)
+3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table. [More](docs/architecture.md#2-parse-and-chunk)
+4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range. [More](docs/architecture.md#3-index)
+5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere. [More](docs/architecture.md#4-retrieve)
+6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) sends the passages to Claude as search results with citations on, so each sentence comes back tied to the paragraphs it used. Quotes are cut from the text that was sent, never from the model's output. [`answer/checks.py`](src/drug_rag/answer/checks.py) then checks every sentence; a failing answer is retried once and then refused. If the best passage reranks below a floor, it refuses without calling Claude. [More](docs/architecture.md#5-answer)
 
-- **top_50_drugs.md** -- The 50 drugs ranked by full-year 2024 sales, with brand name, generic name, manufacturer and a summary of approved indications. Sales and rank are reference only and never go into the index.
-- **Labels** -- The full FDA-approved prescribing information (package insert) for each drug, downloaded as DailyMed SPL XML with `drug-rag download` into `data/spl/`. `data/manifest.json` records which version of each label you have. The repo no longer ships PDFs: they were a mix of label versions, and one (Darzalex) was the wrong product. They are still in git history before this change.
+[`docs/architecture.md`](docs/architecture.md) goes deeper, starting from the same [pipeline diagram](docs/architecture.md#pipeline-at-a-glance), with `file::line` references; each step above links to its section there.
 
-## Data Sources
+## Design choices
 
-| Source | What it provides |
-|--------|-----------------|
-| [Drug Discovery Trends -- 2024 blockbusters: Top 50 by sales](https://www.drugdiscoverytrends.com/2024s-blockbusters-top-50-pharmaceuticals-by-sales/) | Full-year 2024 sales for 49 of the 50 |
-| [Eli Lilly -- full-year 2024 results](https://investor.lilly.com/node/51906) | Zepbound's 2024 sales |
-| [Xtalks -- Top 50 Best-Selling Drugs to Watch in 2025](https://xtalks.com/top-50-best-selling-drugs-to-watch-in-2025-insights-from-2024-sales-data-4343/) | Drug indications and therapeutic areas |
-| [DailyMed (NIH/NLM)](https://dailymed.nlm.nih.gov/) | FDA-approved prescribing information, as SPL XML |
+- **SPL XML, not PDFs.** The first version of this repo parsed PDFs and guessed at section boundaries. The XML carries the FDA's own section codes, so the parser finds the boxed warning by its code instead of by its formatting. The old PDFs were also a mix of label versions, and one was the wrong product. See [parse and chunk](docs/architecture.md#2-parse-and-chunk).
+- **A drug filter before vector search.** Semaglutide (Ozempic, Wegovy, Rybelsus) and tirzepatide (Mounjaro, Zepbound) labels read almost the same, and embeddings alone would mix them. A question that names a drug only searches that drug's labels. See [retrieve](docs/architecture.md#4-retrieve).
+- **Citations the model can't fake.** Each citation carries the drug, set ID, label version and effective date, section, the quoted label text and a DailyMed link. The quote is the cited paragraph of a retrieved chunk, taken from what the app sent, so it can't be made up. See [answer](docs/architecture.md#5-answer).
+- **Check before answering.** Every sentence must cite a passage, every number and drug name in it must appear in what it cites, and a boxed warning found for the drug must be cited. A failing answer is asked for once more with the problems named, then refused. [`answer/checks.py`](src/drug_rag/answer/checks.py) has the rules.
+- **Refuse rather than guess.** Questions about drugs outside the 50, questions the passages don't answer, and questions about someone's own care ("should I double my dose?") get a refusal. Every answer, refused or not, ends with the not-medical-advice footer.
+- **Private by default.** Questions can hold health details, so question text and prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`, and traces leave the machine only when a Logfire token is set. See [tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
+- **One code path.** The CLI, the API and the evals all build their services in [`wiring.py`](src/drug_rag/wiring.py), so an eval score describes what users get. See [entry points](docs/architecture.md#6-entry-points-cli-and-api).
 
-## Downloading the labels
+## Quick start
 
-Labels come from DailyMed as SPL XML, the structured format FDA publishes, not PDFs. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`, so a download never takes whichever label a search happens to return first.
+You need [uv](https://docs.astral.sh/uv/). Keys go in `.env` (see [`.env.example`](.env.example)), never in your shell profile or CI. [What costs money](docs/architecture.md#what-costs-money) lists which commands make paid calls.
 
 ```bash
 uv sync
+uv run drug-rag download                 # the 50 pinned labels from DailyMed; free, no key
+uv run drug-rag ingest --dry-run         # parse and chunk, print the chunk count; free
+uv run drug-rag ingest                   # embed and index; needs DRUG_RAG_COHERE_API_KEY
+uv run drug-rag search "What is the boxed warning for Eliquis?"
+uv run drug-rag ask "What is the boxed warning for Eliquis?"   # also needs DRUG_RAG_ANTHROPIC_API_KEY
+uv run drug-rag serve                    # http://127.0.0.1:8000/docs
+```
+
+## Reference
+
+### Downloading the labels
+
+Labels come from DailyMed as SPL XML, the structured format FDA publishes. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`. How pinning, download and refresh fit together: [architecture, labels](docs/architecture.md#1-labels-pin-download-refresh).
+
+```bash
 uv run drug-rag resolve          # suggest set IDs for labels that have none
 uv run drug-rag resolve --write  # also pin the suggestions with one clear match; review the diff
 uv run drug-rag download         # fetch every pinned label to data/spl/ and update data/manifest.json
 uv run drug-rag download --only eliquis,keytruda
 ```
 
-`data/manifest.json` records each label's set ID, version, effective date, title and sha256. Settings use the `DRUG_RAG_` prefix (for example `DRUG_RAG_DATA_DIR`, `DRUG_RAG_DOWNLOAD_CONCURRENCY`, `DRUG_RAG_LOGS_ARE_JSON`) and can live in `.env`.
+`data/manifest.json` records each label's set ID, version, effective date, title and sha256. The XML itself is gitignored. Settings use the `DRUG_RAG_` prefix (for example `DRUG_RAG_DATA_DIR`, `DRUG_RAG_DOWNLOAD_CONCURRENCY`, `DRUG_RAG_LOGS_ARE_JSON`) and can live in `.env`.
 
-## Building the search index
+### Building the search index
 
-`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed and drops the old version's chunks. The run ends with a completeness check (all 50 labels present, chunk counts in range, one version per label, embedding model and dimension recorded on the collection) and fails if any of it is off.
-
-Embedding costs money, so put your key in `.env` (see `.env.example`), never in your shell profile or CI:
+`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed. The run fails if the completeness check does. See [architecture, index](docs/architecture.md#3-index).
 
 ```bash
-uv run drug-rag ingest --dry-run   # parse and chunk all 50 labels, print the chunk count; free
-uv run drug-rag ingest             # embed and index; needs DRUG_RAG_COHERE_API_KEY
 uv run drug-rag ingest --rebuild   # start over, e.g. after changing DRUG_RAG_EMBED_MODEL
-uv run drug-rag search "What is the boxed warning for Eliquis?"
 uv run drug-rag search "What is the starting dose?" --drug semaglutide
 ```
 
@@ -70,24 +121,24 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 
 `search`, `ask` and the evals share one retrieval path:
 
-1. **Drug filter:** when the question names any of the 50 drugs, by brand, generic or one ingredient of a combination, only those labels are searched. A question about semaglutide sees every semaglutide label and never tirzepatide's. `--drug` picks one yourself.
+1. **Drug filter:** when the question names any of the 50 drugs, by brand, generic or one ingredient of a combination, only those labels are searched. `--drug` picks one yourself.
 2. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`).
-3. **Rerank** with Cohere `rerank-v5.0-fast` and keep the top 5. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+3. **Rerank** with Cohere `rerank-v5.0-fast`. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`). Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
 
-`search` prints each chunk with its drug, section, set ID, label version and score.
+`search` prints each chunk with its drug, section, set ID, label version and score. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
 
-## Keeping labels current
+### Keeping labels current
 
-FDA labels change: a new boxed warning or dose change publishes a new version under the same set ID. `drug-rag refresh` compares each pinned label's version in `data/manifest.json` with the newest version published, and lists the labels that are stale (a newer version exists), missing (pinned but never downloaded) or unknown (the source has no such set ID).
+FDA labels change: a new boxed warning or dose change publishes a new version under the same set ID. `drug-rag refresh` compares each pinned label's version in `data/manifest.json` with the newest version published, and lists the labels that are stale, missing or unknown.
 
 ```bash
 uv run drug-rag refresh           # list what changed; free, no keys needed
 uv run drug-rag refresh --apply   # download only those labels and re-embed them; needs DRUG_RAG_COHERE_API_KEY
 ```
 
-Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` checks openFDA's label API instead, which is useful where DailyMed is unreachable; the label download itself still comes from DailyMed. Commit the updated `data/manifest.json` after an `--apply` so everyone indexes the same versions.
+Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` checks openFDA's label API instead; the label download itself still comes from DailyMed. Commit the updated `data/manifest.json` after an `--apply` so everyone indexes the same versions.
 
-## Asking a question
+### Asking a question
 
 `drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`:
 
@@ -98,40 +149,91 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
 
-```bash
-uv run drug-rag ask "What is the boxed warning for Eliquis?"   # needs both keys in .env
-```
+Question text isn't logged. How citations are built and checked: [architecture, answer](docs/architecture.md#5-answer).
 
-Question text isn't logged.
+### Running the API
 
-## Running the API
-
-`drug-rag serve` runs an async FastAPI app (FastAPI 0.168.1, uvicorn 0.56.0) on `127.0.0.1:8000`:
+`drug-rag serve` runs the async FastAPI app on `127.0.0.1:8000`:
 
 | Endpoint | What it does |
 |---|---|
-| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `citations`, `refused`. An unknown drug is a 422. |
+| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `sentences`, `citations`, `refused`. An unknown drug is a 422. |
 | `GET /labels` | The 50 labels by rank, with each one's pinned set ID and the version downloaded (null if none). |
 | `GET /health` | `{"ok": true, "answers": true}`; `answers` is false when a key is missing, and `/ask` then returns 503. |
 
 ```bash
-uv run drug-rag serve                 # http://127.0.0.1:8000/docs for the OpenAPI page
 uv run drug-rag serve --port 8080
 ```
 
-There is no authentication and every `/ask` makes paid Cohere and Anthropic calls, so the server listens only on this machine. Pass `--host 0.0.0.0` only behind something that adds auth and rate limits. Questions are capped at 2,000 characters and, like the CLI, stay out of logs and traces.
+There is no authentication and every `/ask` makes paid Cohere and Anthropic calls, so the server listens only on this machine. Pass `--host 0.0.0.0` only behind something that adds auth and rate limits. Questions are capped at 2,000 characters and stay out of logs and traces. See [architecture, entry points](docs/architecture.md#6-entry-points-cli-and-api).
 
-## Logs and tracing
+### Logs and tracing
 
-Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire 6.2.0 traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, sentences, citations), the model calls (the Anthropic answer call only with `DRUG_RAG_LOGS_PROMPTS=true`, since its spans hold the prompt) and DailyMed downloads.
+Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, sentences, citations), the model calls (the Anthropic answer call only with `DRUG_RAG_LOGS_PROMPTS=true`, since its spans hold the prompt) and DailyMed downloads.
 
 - Traces leave your machine only when `DRUG_RAG_LOGFIRE_TOKEN` is set in `.env`.
-- Questions can hold health details, so question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead.
+- Question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead. See [architecture, tracing and privacy](docs/architecture.md#8-tracing-and-privacy).
 
-## Evals
+### Evals
 
-Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. The answers suite checks that citations are real, refusals happen when they should, key facts are mentioned and the footer is always there. The faithfulness suite has an LLM judge check that answers say only what their passages say, and gates only after the judge agrees with your own labels on 27 of 30, which you make with `drug-rag evals label`. See [`evals/README.md`](evals/README.md).
+```bash
+uv run drug-rag evals check                 # offline: every case loads and names a known drug
+uv run drug-rag evals run --suite safety    # needs the index and DRUG_RAG_COHERE_API_KEY
+uv run drug-rag evals run --suite answers   # also needs DRUG_RAG_ANTHROPIC_API_KEY
+uv run drug-rag evals label                 # hand-label sampled answers for the faithfulness judge
+```
 
-## Date Collected
+Gates live in [`evals/thresholds.toml`](evals/thresholds.toml). The retrieval thresholds stay at 0 until a first baseline is measured. See [`evals/README.md`](evals/README.md) for every suite, dataset and the judge calibration steps, and [architecture, evals](docs/architecture.md#7-evals) for where each suite lives in the code.
 
-The drug list and sales are from 2024 reporting, collected February 2026. Label versions and dates are whatever `drug-rag download` fetched; see `data/manifest.json`.
+## Testing and CI
+
+Run the same checks as CI:
+
+```bash
+uv run pytest -q && uv run ty check && uv run ruff check . && uv run ruff format --check .
+```
+
+- **pytest, offline.** The [`tests/`](tests/) suite needs no network and no API keys. Fake models stand in for Claude and Cohere, and a free hashing embedder builds the test index. Golden parser tests on the real labels run in CI after downloading them from DailyMed, which needs no key.
+- **Pydantic Evals.** Four suites in [`evals/`](evals/README.md):
+  - *retrieval:* does the expected label section come back (hit rate, reciprocal rank)?
+  - *safety:* for every boxed-warning question, does the boxed warning rank first? This gate is set to 100%.
+  - *answers:* are citations real, are out-of-scope and personal-advice questions refused, are key facts mentioned, is the footer there?
+  - *faithfulness:* an LLM judge checks that answers say only what their passages say. It only gates once it agrees with hand labels on 27 of 30, made with `drug-rag evals label` ([how calibration works](docs/architecture.md#calibrating-the-faithfulness-judge)).
+- **CI.** [`checks.yml`](.github/workflows/checks.yml) runs pytest, ty, ruff, git-secrets, zizmor (a GitHub Actions security audit) and code-health on every pull request. [`evals.yml`](.github/workflows/evals.yml) runs the paid suites on pushes to `master`, nightly and by hand, only when the `evals` environment has the keys; until then it skips without spending anything. See [architecture, CI](docs/architecture.md#9-ci).
+
+## Project layout
+
+```
+rag-drug-prescribing-info/
+├── src/drug_rag/
+│   ├── sources/        # labels.toml, DailyMed and openFDA clients, downloader, refresh
+│   ├── parse/          # SPL XML section parser and chunker
+│   ├── index/          # Cohere embedder and reranker, Chroma store, ingest, drug filter, retrieve
+│   ├── answer/         # sentence-cited answers, citation checks (Answer, Citation, Answerer)
+│   ├── evals/          # Pydantic Evals cases, evaluators, suites, labeling
+│   ├── api.py          # FastAPI app
+│   ├── cli.py          # the drug-rag command
+│   └── wiring.py       # builds the real services for the CLI and API
+├── tests/              # pytest, no network or keys
+├── evals/              # datasets, thresholds.toml, how to run them
+├── docs/               # architecture.md
+├── data/manifest.json  # downloaded label versions (XML is gitignored)
+├── top_50_drugs.md     # the 50 drugs ranked by 2024 sales, with indications
+├── plan/, thoughts/    # notes on the removed PDF pipeline (historical)
+└── chroma_db/          # local vector index (gitignored)
+```
+
+## Data sources
+
+| Source | What it provides |
+|--------|-----------------|
+| [DailyMed (NIH/NLM)](https://dailymed.nlm.nih.gov/) | FDA-approved prescribing information, as SPL XML |
+| [Drug Discovery Trends: 2024 blockbusters, top 50 by sales](https://www.drugdiscoverytrends.com/2024s-blockbusters-top-50-pharmaceuticals-by-sales/) | Full-year 2024 sales for 49 of the 50 |
+| [Eli Lilly: full-year 2024 results](https://investor.lilly.com/node/51906) | Zepbound's 2024 sales |
+| [Xtalks: Top 50 Best-Selling Drugs to Watch in 2025](https://xtalks.com/top-50-best-selling-drugs-to-watch-in-2025-insights-from-2024-sales-data-4343/) | Drug indications and therapeutic areas |
+
+The drug list and sales come from 2024 reporting, collected February 2026. Sales and rank decide which drugs are included and never go into the index. Label versions are whatever `drug-rag download` fetched; see `data/manifest.json`.
+
+## License
+
+The code is [MIT](LICENSE). FDA label content comes from DailyMed and keeps its own terms.

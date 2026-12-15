@@ -2,6 +2,8 @@
 
 How drug-rag gets FDA labels, indexes them and answers questions from them.
 
+For what the project is, why it exists and how to run it, start with the [README](../README.md). Its [design choices](../README.md#design-choices) explain why the pipeline is built this way, and its [reference](../README.md#reference) section has every command and setting.
+
 ## Contents
 
 - [Pipeline at a glance](#pipeline-at-a-glance)
