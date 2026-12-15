@@ -12,7 +12,7 @@ drug-prescribing-info/
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
 ├── data/                      # SPL XML labels (gitignored) and manifest.json
 ├── src/drug_rag/              # drug-rag package and CLI
-│   ├── answer/                # cited answers with pydantic-ai (Answer, Citation, Answerer)
+│   ├── answer/                # sentence-cited answers via Anthropic search results (Answer, Citation, Answerer)
 │   ├── evals/                 # Pydantic Evals case models, evaluators and suites
 │   ├── index/                 # Cohere embedder, Chroma store, ingest and search
 │   ├── parse/                 # SPL XML section parser and chunker
@@ -89,9 +89,9 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 
 ## Asking a question
 
-`drug-rag ask` retrieves the top passages and has Claude (`claude-sonnet-5-5` by default, through pydantic-ai) answer from them alone. The answer is a typed `Answer(text, citations, refused)`:
+`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`:
 
-- Every citation points at a retrieved chunk: drug, set ID, label version, LOINC section code and section number. Citations the model makes up are dropped, and an answer with no valid citation becomes a refusal.
+- Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
 - It refuses when the passages don't answer the question, when the drug isn't one of the 50, and when the question asks for advice about someone's own care.
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
@@ -121,7 +121,7 @@ There is no authentication and every `/ask` makes paid Cohere and Anthropic call
 
 ## Logs and tracing
 
-Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire 6.2.0 traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, citations), the model calls and DailyMed downloads.
+Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire 6.2.0 traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, sentences, citations), the model calls (the Anthropic answer call only with `DRUG_RAG_LOGS_PROMPTS=true`, since its spans hold the prompt) and DailyMed downloads.
 
 - Traces leave your machine only when `DRUG_RAG_LOGFIRE_TOKEN` is set in `.env`.
 - Questions can hold health details, so question text and model prompts stay out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`. Spans record the question's length instead.

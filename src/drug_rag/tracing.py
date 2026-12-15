@@ -28,6 +28,11 @@ def configure_tracing(settings: Settings) -> None:
         inspect_arguments=False,
     )
     logfire.instrument_pydantic_ai(include_content=settings.logs_prompts)
+    if settings.logs_prompts:
+        # The answer call. Logfire's Anthropic spans always carry the prompt and the
+        # reply, and logfire 6.2 has no switch to leave them out, so the call is only
+        # instrumented when prompts may be logged. The `answer` span covers it otherwise.
+        logfire.instrument_anthropic()
     logfire.instrument_httpx(capture_headers=False)
 
 
