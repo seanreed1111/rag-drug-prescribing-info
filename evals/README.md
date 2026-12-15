@@ -6,7 +6,7 @@ Retrieval, safety and answer suites in Pydantic Evals 2.81.0. Retrieval and safe
 |---|---|---|---|
 | retrieval | every case | `SourceRank` (hit@1, hit@5, reciprocal rank), `MaxDuration(2 s)`, `RetrievalByCategory` report | `thresholds.toml` |
 | safety | boxed-warning and confusable cases | `BoxedWarningFirst`, `DrugPrecision` | `boxed_warning_first` must be 1.0 |
-| answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `HasFooter`, `RefusalCorrect`, `CitesExpectedSource`, `MustMention` | citations and footer 1.0, refusals 0.95 |
+| answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `QuoteInChunk`, `CitationLinkValid`, `AnswerChecks`, `NoFalseAbstain`, `HasFooter`, `RefusalCorrect`, `CitesExpectedSource`, `MustMention` | citations, quotes, links, runtime checks and footer 1.0, `no_false_abstain` 0.98, refusals 0.95 |
 | faithfulness | answerable answer cases plus every retrieval question | `Faithful`, an LLM judge (`claude-haiku-5-5`) | `faithful` 0.9, only once the judge is calibrated |
 
 Retrieval in every suite goes through the drug filter and the Cohere reranker, like the app does, so each case costs one embed and one rerank call. `DRUG_RAG_SKIPS_RERANK=true` measures vector order alone, which is how to see what the reranker adds.
@@ -41,6 +41,10 @@ A judge only gates once it agrees with a person. Until `calibration/faithfulness
 
 Changing the labels or `DRUG_RAG_JUDGE_MODEL` stops the gate until you calibrate again.
 
+## Setting the rerank floor
+
+`DRUG_RAG_MIN_RERANK_SCORE` makes `ask` refuse, without calling Claude, when the best passage's rerank score is below it. It defaults to 0, which never refuses. `uv run drug-rag evals floor` retrieves every retrieval question and every answer question, then suggests the highest floor that refuses at most 2% of the questions that should be answered (`--max-false-abstain` to change it). It also says how many should-refuse questions the floor would catch. Personal-advice questions retrieve well, so the floor won't catch them; the answer model refuses those. Put the value in `.env`, and as a `DRUG_RAG_MIN_RERANK_SCORE` variable (not a secret) in the `evals` GitHub Environment for the nightly answers and faithfulness runs to use it. The answers suite's `no_false_abstain` then checks that the floor refuses no more than 2% of answerable questions.
+
 The `*_schema.json` files give your editor autocomplete and validation for the YAML.
 
 ## Commands
@@ -55,6 +59,7 @@ uv run drug-rag evals run --suite faithfulness
 uv run drug-rag evals sample-faithfulness   # see "Calibrating the faithfulness judge"
 uv run drug-rag evals label                 # label those answers at the keyboard
 uv run drug-rag evals calibrate
+uv run drug-rag evals floor                 # suggest DRUG_RAG_MIN_RERANK_SCORE; Cohere calls only
 ```
 
 CI runs the offline check through pytest on every PR. The paid suites run in `.github/workflows/evals.yml` on pushes to master, nightly and by hand, only when the `evals` GitHub Environment has a `DRUG_RAG_COHERE_API_KEY` secret. The answers and faithfulness suites run only nightly and by hand, and only when that environment also has `DRUG_RAG_ANTHROPIC_API_KEY`.

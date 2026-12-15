@@ -91,7 +91,8 @@ sequenceDiagram
 - `src/drug_rag/answer/answer.py::220` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::72`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
 - An answer is refused when the model refuses or declines, the STATUS line is missing, or no sentence has a valid citation. Personal-advice questions are refused.
 - `src/drug_rag/answer/checks.py::105` (`check_answer`) then checks the answer against what it cites: every sentence cites a passage; every number in a sentence appears in its cited quotes or section titles; every drug it names is named there or is the cited label's own drug; and when a boxed warning (the section or its Highlights excerpt) was retrieved for a drug the answer cites, the answer cites it. Numbers are compared without thousands separators, so "1,000" matches "1000".
-- `src/drug_rag/answer/answer.py::255` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
+- Before any of that, `src/drug_rag/answer/answer.py::258` (`top_rerank_score`) takes the best rerank score of the hits. When it's below `DRUG_RAG_MIN_RERANK_SCORE` the question is refused ("The label passages I found don't match this question closely enough to answer it.") and Claude is never called. The default of 0 never refuses, and hits without rerank scores are never refused this way; settings reject a floor above 0 with `DRUG_RAG_SKIPS_RERANK=true`. `src/drug_rag/evals/floor.py::65` (`suggest_floor`), run by `drug-rag evals floor`, suggests a floor from the eval questions.
+- `src/drug_rag/answer/answer.py::268` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
 - `Answer` holds `text` (the whole answer plus footer), `sentences` (each a `CitedSentence` with its citations) and `citations` (each once). Every answer ends with the not-medical-advice footer.
 
 ## 6. Entry points: CLI and API
@@ -108,7 +109,7 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 | Suite | Checks | Runs |
 |---|---|---|
 | retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
-| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
+| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
 | faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
 
 ### Calibrating the faithfulness judge
@@ -146,6 +147,6 @@ flowchart LR
 | Step | Service | When |
 |---|---|---|
 | `ingest`, `refresh --apply` | Cohere embed | once per new label version |
-| `search`, `ask`, `/ask`, retrieval evals | Cohere embed + rerank | every question (rerank skippable) |
-| `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question |
+| `search`, `ask`, `/ask`, retrieval evals, `evals floor` | Cohere embed + rerank | every question (rerank skippable) |
+| `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question not refused by the rerank floor; twice when the first answer fails the checks |
 | everything else | none | |

@@ -111,6 +111,18 @@ class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 
 @dataclass
+class NoFalseAbstain(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """A question that should be answered wasn't refused by the rerank-score floor."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None:
+            return {}
+        abstained = bool(ctx.attributes.get("abstained"))
+        return {"no_false_abstain": ctx.metadata.should_refuse or not abstained}
+
+
+@dataclass
 class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
     """At least one citation comes from the expected drug and section."""
 
@@ -163,6 +175,7 @@ CUSTOM_ANSWER_EVALUATORS = (
     QuoteInChunk,
     CitationLinkValid,
     AnswerChecks,
+    NoFalseAbstain,
     CitesExpectedSource,
     RefusalCorrect,
     MustMention,
@@ -185,6 +198,7 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
             QuoteInChunk(),
             CitationLinkValid(),
             AnswerChecks(),
+            NoFalseAbstain(),
             CitesExpectedSource(),
             RefusalCorrect(),
             MustMention(),

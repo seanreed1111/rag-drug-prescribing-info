@@ -85,6 +85,7 @@ def answerer(settings: Settings) -> Answerer:
         ),
         drugs=DrugMatcher(load_catalog()),
         skips_checks=settings.skips_answer_checks,
+        min_rerank_score=settings.min_rerank_score,
     )
 
 

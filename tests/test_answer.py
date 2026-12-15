@@ -312,6 +312,7 @@ async def test_answer_suite_scores_citations_quotes_refusals_and_footer(
         "drugs_supported": 1.0,
         "boxed_warning_cited": 1.0,
         "passes_checks_first_try": 1.0,
+        "no_false_abstain": 1.0,
         "cites_expected_source": 1.0,
         "refusal_correct": 1.0,
         "mentions hematoma": 1.0,

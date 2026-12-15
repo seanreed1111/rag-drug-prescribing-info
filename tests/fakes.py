@@ -19,7 +19,8 @@ from drug_rag.answer.citing import Reply, ReplyPart, Source, Span
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.embed import HashingEmbedder
 from drug_rag.index.ingest import ingest
-from drug_rag.index.search import Question, RetrievalResult, retrieve
+from drug_rag.index.rerank import Ranked, Reranker
+from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
 from drug_rag.settings import Settings
 from tests.test_index import _catalog, _store, _write_label
 
@@ -72,22 +73,36 @@ def cite_boxed_warning(sources: Sequence[Source], question: str) -> Reply:
     )
 
 
-async def make_answerer(
-    settings: Settings, xml: bytes, model: ScriptedModel, *, skips_checks: bool = False
-) -> Answerer:
+async def make_retriever(
+    settings: Settings, xml: bytes, *, reranker: Reranker | None = None
+) -> RetrieveFn:
+    """The Examplol label indexed with hashing embeddings, top 4 hits."""
     manifest = _write_label(settings.data_dir, xml)
     embedder = HashingEmbedder()
     store = _store(settings)
     await ingest(_catalog("examplol"), manifest, settings, embedder, store)
 
     async def retriever(question: Question) -> RetrievalResult:
-        return await retrieve(question, embedder, store, k=4)
+        return await retrieve(question, embedder, store, k=4, reranker=reranker)
 
+    return retriever
+
+
+async def make_answerer(
+    settings: Settings,
+    xml: bytes,
+    model: ScriptedModel,
+    *,
+    skips_checks: bool = False,
+    min_rerank_score: float = 0.0,
+    reranker: Reranker | None = None,
+) -> Answerer:
     return Answerer(
-        retriever,
+        await make_retriever(settings, xml, reranker=reranker),
         model,
         drugs=DrugMatcher(_catalog("examplol")),
         skips_checks=skips_checks,
+        min_rerank_score=min_rerank_score,
     )
 
 
@@ -106,3 +121,18 @@ def scripted_agent(output: Callable[[str], BaseModel]) -> FunctionModel:
         )
 
     return FunctionModel(respond)
+
+
+@dataclass
+class FixedScoreReranker:
+    """A ``Reranker`` that keeps vector order and gives every document ``score``."""
+
+    score: float
+    model: str = "fixed"
+
+    async def rerank(
+        self, query: str, documents: Sequence[str], *, top_n: int
+    ) -> list[Ranked]:
+        return [
+            Ranked(index=i, score=self.score) for i in range(min(top_n, len(documents)))
+        ]
