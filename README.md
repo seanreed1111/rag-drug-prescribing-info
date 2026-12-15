@@ -14,19 +14,20 @@ drug-prescribing-info/
 │   ├── ozempic_prescribing_info.pdf
 │   └── ...
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
+├── data/                      # SPL XML labels (gitignored) and manifest.json
+├── src/drug_rag/              # drug-rag package and CLI
+│   └── sources/               # labels.toml, DailyMed client, downloader
+├── tests/                     # drug-rag tests (no network, no keys)
 ├── packages/
 │   ├── parser-v1/             # PDF parsing, embedding, and query package
 │   │   └── src/parser_v1/
 │   │       ├── config.py
 │   │       ├── scripts/
-│   │       │   ├── download_prescribing_info.py  # Downloads PDFs for drugs ranked 1-20
-│   │       │   ├── download_remaining.py         # Downloads PDFs for drugs ranked 21-50
 │   │       │   ├── drug_metadata.py              # Drug name/metadata helpers
 │   │       │   ├── ingest_pdfs.py                # Ingests PDFs into ChromaDB
 │   │       │   ├── pdf_section_parser.py         # Section-aware PDF chunker
 │   │       │   └── query.py                      # Query the ChromaDB vector store
 │   │       └── tests/
-│   └── parser-v2/             # Next-generation parser (in development)
 ├── plan/                      # Implementation plans and design docs
 └── thoughts/                  # Research notes and exploratory docs
 ```
@@ -45,16 +46,19 @@ drug-prescribing-info/
 | [Xtalks -- Top 50 Best-Selling Drugs to Watch in 2025](https://xtalks.com/top-50-best-selling-drugs-to-watch-in-2025-insights-from-2024-sales-data-4343/) | Drug indications and therapeutic areas |
 | [DailyMed (NIH/NLM)](https://dailymed.nlm.nih.gov/) | FDA-approved prescribing information PDFs |
 
-## Reproducing the Downloads
+## Downloading the labels
 
-The scripts use the DailyMed REST API (no API key required) to look up each drug and download its prescribing information PDF. To re-download:
+Labels come from DailyMed as SPL XML, the structured format FDA publishes, not PDFs. Each of the 50 drugs is pinned to one reviewed DailyMed set ID in `src/drug_rag/sources/labels.toml`, so a download never takes whichever label a search happens to return first.
 
 ```bash
-uv run python packages/parser-v1/src/parser_v1/scripts/download_prescribing_info.py   # drugs 1-20
-uv run python packages/parser-v1/src/parser_v1/scripts/download_remaining.py           # drugs 21-50
+uv sync --all-packages
+uv run drug-rag resolve          # suggest set IDs for labels that have none
+uv run drug-rag resolve --write  # also pin the suggestions with one clear match; review the diff
+uv run drug-rag download         # fetch every pinned label to data/spl/ and update data/manifest.json
+uv run drug-rag download --only eliquis,keytruda
 ```
 
-PDFs are saved to `prescribing_info/`. The scripts include a 1-second delay between requests to be respectful to the DailyMed API.
+`data/manifest.json` records each label's set ID, version, effective date, title and sha256. Settings use the `DRUG_RAG_` prefix (for example `DRUG_RAG_DATA_DIR`, `DRUG_RAG_DOWNLOAD_CONCURRENCY`, `DRUG_RAG_LOGS_ARE_JSON`) and can live in `.env`.
 
 ## ChromaDB Vector Store
 

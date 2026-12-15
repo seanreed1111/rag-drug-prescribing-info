@@ -9,9 +9,12 @@ RAG (Retrieval-Augmented Generation) dataset of FDA-approved prescribing informa
 ## Key Commands
 
 ```bash
-# Re-download all prescribing info PDFs from DailyMed
-python src/scripts/download_prescribing_info.py   # drugs ranked 1-20
-python src/scripts/download_remaining.py           # drugs ranked 21-50
+# Labels: pinned set IDs in src/drug_rag/sources/labels.toml
+uv run drug-rag resolve           # suggest set IDs for unpinned labels
+uv run drug-rag download          # SPL XML to data/spl/, versions in data/manifest.json
+
+# Checks (same as CI)
+uv run pytest -q && uv run ty check && uv run ruff check . && uv run ruff format --check .
 
 # Manage dependencies
 uv add <package>
@@ -30,8 +33,9 @@ uv sync
 
 - **`prescribing_info/`** — 50 FDA prescribing information PDFs (~78 MB), one per drug, named `{brand}_prescribing_info.pdf`
 - **`top_50_drugs.md`** — Reference table mapping rank, brand/generic names, manufacturers, sales figures, and indications
-- **`src/scripts/`** — Download scripts that use the [DailyMed REST API](https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm) (no API key needed). They look up each drug's set ID, then download the PDF. Falls back to XML if PDF is unavailable. 1-second delay between requests.
-- **`src/tests/`** — pytest test suite for the library modules in `src/`.
+- **`src/drug_rag/sources/`** — `labels.toml` (reviewed DailyMed set IDs), an async httpx2 DailyMed client, and the downloader that writes SPL XML plus `data/manifest.json`.
+- **`packages/parser-v1/`** — Legacy PDF parser, Cohere embedding and Chroma ingest; being replaced by `drug_rag`.
+- **`tests/`** — pytest suite for `drug_rag`; no network or API keys needed.
 
 ## Data Sources
 
