@@ -15,6 +15,7 @@ slug = "keytruda"
 brand = "Keytruda"
 generic = "pembrolizumab"
 rank = 1
+set_id = "9333c79b-d487-4538-a9f0-71b91a02b287"
 
 [[label]]
 slug = "ozempic"
@@ -33,12 +34,14 @@ slug = "dupixent"
 brand = "Dupixent"
 generic = "dupilumab"
 rank = 4
+set_id = "595f437d-2729-40bb-9c62-c8ece1f82780"
 
 [[label]]
 slug = "skyrizi"
 brand = "Skyrizi"
 generic = "risankizumab-rzaa"
 rank = 7
+set_id = "7148c8eb-b39e-e20a-6494-a6df82392858"
 
 [[label]]
 slug = "eliquis"
@@ -51,12 +54,14 @@ slug = "darzalex"
 brand = "Darzalex"
 generic = "daratumumab"
 rank = 8
+set_id = "a4d0efe9-5e54-467e-9eb4-56fa7d53b60b"
 
 [[label]]
 slug = "zepbound"
 brand = "Zepbound"
 generic = "tirzepatide"
 rank = 35
+set_id = "487cd7e7-434c-4925-99fa-aa80b1cc776b"
 
 [[label]]
 slug = "wegovy"
@@ -69,6 +74,7 @@ slug = "opdivo"
 brand = "Opdivo"
 generic = "nivolumab"
 rank = 13
+set_id = "f570b9c4-6846-4de2-abfa-4d0a4ae4e394"
 
 [[label]]
 slug = "jardiance"
@@ -93,42 +99,49 @@ slug = "ocrevus"
 brand = "Ocrevus"
 generic = "ocrelizumab"
 rank = 20
+set_id = "9da42362-3bb5-4b83-b4bb-b59fd4e55f0d"
 
 [[label]]
 slug = "rinvoq"
 brand = "Rinvoq"
 generic = "upadacitinib"
 rank = 24
+set_id = "2966aec7-2ef0-923c-d8ff-fe1a957bf095"
 
 [[label]]
 slug = "tagrisso"
 brand = "Tagrisso"
 generic = "osimertinib"
 rank = 21
+set_id = "5e81b4a7-b971-45e1-9c31-29cea8c87ce7"
 
 [[label]]
 slug = "stelara"
 brand = "Stelara"
 generic = "ustekinumab"
 rank = 10
+set_id = "c77a9664-e3bb-4023-b400-127aa53bca2b"
 
 [[label]]
 slug = "cosentyx"
 brand = "Cosentyx"
 generic = "secukinumab"
 rank = 23
+set_id = "77c4b13e-7df3-42d4-81db-3d0cddb7f67a"
 
 [[label]]
 slug = "prevnar"
 brand = "Prevnar 20"
 generic = "pneumococcal 20-valent conjugate vaccine"
 rank = 22
+set_id = "d4e2cf51-e6a8-4103-bb1d-6120c6474ff8"
 
 [[label]]
 slug = "verzenio"
 brand = "Verzenio"
 generic = "abemaciclib"
 rank = 30
+set_id = "be4bc0de-0fdc-4d46-8d25-be43c79e6a06"
 
 [[label]]
 slug = "biktarvy"
@@ -141,12 +154,14 @@ slug = "trikafta"
 brand = "Trikafta"
 generic = "elexacaftor/tezacaftor/ivacaftor"
 rank = 11
+set_id = "f354423a-85c2-41c3-a9db-0f3aee135d8d"
 
 [[label]]
 slug = "eylea"
 brand = "Eylea"
 generic = "aflibercept"
 rank = 12
+set_id = "f96cfd69-da34-41ee-90a9-610a4655cd1c"
 
 [[label]]
 slug = "humira"
@@ -165,6 +180,7 @@ slug = "comirnaty"
 brand = "Comirnaty"
 generic = "COVID-19 vaccine, mRNA"
 rank = 18
+set_id = "48c86164-de07-4041-b9dc-f2b5744714e5"
 
 [[label]]
 slug = "xarelto"
@@ -177,30 +193,35 @@ slug = "revlimid"
 brand = "Revlimid"
 generic = "lenalidomide"
 rank = 25
+set_id = "5fa97bf5-28a2-48f1-8955-f56012d296be"
 
 [[label]]
 slug = "paxlovid"
 brand = "Paxlovid"
 generic = "nirmatrelvir/ritonavir"
 rank = 26
+set_id = "8a99d6d6-fd9e-45bb-b1bf-48c7f761232a"
 
 [[label]]
 slug = "vyndaqel"
 brand = "Vyndaqel"
 generic = "tafamidis"
 rank = 28
+set_id = "1b4121ee-a733-4456-a917-be2603477839"
 
 [[label]]
 slug = "xtandi"
 brand = "Xtandi"
 generic = "enzalutamide"
 rank = 29
+set_id = "b129fdc9-1d8e-425c-a5a9-8a2ed36dfbdf"
 
 [[label]]
 slug = "entyvio"
 brand = "Entyvio"
 generic = "vedolizumab"
 rank = 31
+set_id = "6e94621c-1a95-4af9-98d1-52b9e6f1949c"
 
 [[label]]
 slug = "trulicity"
@@ -213,30 +234,35 @@ slug = "hemlibra"
 brand = "Hemlibra"
 generic = "emicizumab-kxwh"
 rank = 33
+set_id = "2483adba-fab6-4d1b-96c5-c195577ed071"
 
 [[label]]
 slug = "lynparza"
 brand = "Lynparza"
 generic = "olaparib"
 rank = 34
+set_id = "741ff3e3-dc1a-45a6-84e5-2481b27131aa"
 
 [[label]]
 slug = "imfinzi"
 brand = "Imfinzi"
 generic = "durvalumab"
 rank = 36
+set_id = "8baba4ea-2855-42fa-9bd9-5a7548d4cec3"
 
 [[label]]
 slug = "vabysmo"
 brand = "Vabysmo"
 generic = "faricimab-svoa"
 rank = 37
+set_id = "04cc9ef7-c02a-4e92-a655-0062674e8487"
 
 [[label]]
 slug = "prolia"
 brand = "Prolia"
 generic = "denosumab"
 rank = 38
+set_id = "49e5afe9-a0c7-40c4-af9f-f287a80c5c88"
 
 [[label]]
 slug = "ibrance"
@@ -255,48 +281,56 @@ slug = "invega_sustenna"
 brand = "Invega Sustenna"
 generic = "paliperidone palmitate"
 rank = 41
+set_id = "1af14e42-951d-414d-8564-5d5fce138554"
 
 [[label]]
 slug = "tecentriq"
 brand = "Tecentriq"
 generic = "atezolizumab"
 rank = 42
+set_id = "6fa682c9-a312-4932-9831-f286908660ee"
 
 [[label]]
 slug = "perjeta"
 brand = "Perjeta"
 generic = "pertuzumab"
 rank = 43
+set_id = "17f85d17-ab71-4f5b-9fe3-0b8c822f69ff"
 
 [[label]]
 slug = "ofev"
 brand = "Ofev"
 generic = "nintedanib"
 rank = 44
+set_id = "da1c9f37-779e-4682-816f-93d0faa4cfc9"
 
 [[label]]
 slug = "xolair"
 brand = "Xolair"
 generic = "omalizumab"
 rank = 45
+set_id = "7f6a2191-adfb-48b9-9bfa-0d9920479f0d"
 
 [[label]]
 slug = "orencia"
 brand = "Orencia"
 generic = "abatacept"
 rank = 46
+set_id = "0836c6ac-ee37-5640-2fed-a3185a0b16eb"
 
 [[label]]
 slug = "tremfya"
 brand = "Tremfya"
 generic = "guselkumab"
 rank = 47
+set_id = "1e6dc9ae-1c4c-42d9-87aa-c315ecc51b56"
 
 [[label]]
 slug = "pomalyst"
 brand = "Pomalyst"
 generic = "pomalidomide"
 rank = 48
+set_id = "2b25ef01-5c9e-11e1-b86c-0800200c9a66"
 
 [[label]]
 slug = "rybelsus"
@@ -309,3 +343,4 @@ slug = "imbruvica"
 brand = "Imbruvica"
 generic = "ibrutinib"
 rank = 50
+set_id = "0dfd0279-ff17-4ea9-89be-9803c71bab44"
