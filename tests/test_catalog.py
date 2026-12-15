@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from uuid import UUID
 
@@ -23,13 +24,6 @@ def test_catalog_slugs_match_top_50_table() -> None:
         assert f"| {label.rank} |" in table, label.slug
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "set IDs are pinned by running `drug-rag resolve` against DailyMed and "
-        "reviewing the matches; remove this mark once all 50 are pinned"
-    ),
-)
 def test_every_label_is_pinned() -> None:
     assert load_catalog().unpinned == ()
 
@@ -52,7 +46,8 @@ def test_shared_set_id_is_rejected() -> None:
 
 def test_pin_set_ids_fills_gaps_and_keeps_comments(tmp_path: Path) -> None:
     path = tmp_path / "labels.toml"
-    path.write_text(LABELS_FILE.read_text())
+    unpinned = re.sub(r'^set_id = ".*"\r?\n', "", LABELS_FILE.read_text(), flags=re.M)
+    path.write_text(unpinned)
     sid = UUID("0f0e0d0c-0b0a-4909-8807-060504030201")
 
     pin_set_ids(path, {"eliquis": sid})
@@ -60,5 +55,5 @@ def test_pin_set_ids_fills_gaps_and_keeps_comments(tmp_path: Path) -> None:
 
     catalog = load_catalog(path)
     assert catalog.by_slug("eliquis").set_id == sid
-    assert len(catalog.pinned) == len(load_catalog().pinned) + 1
+    assert len(catalog.pinned) == 1
     assert path.read_text().startswith("# Reviewed DailyMed labels")
