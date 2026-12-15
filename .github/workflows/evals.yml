@@ -4,7 +4,8 @@
 # Until that secret exists and data/manifest.json is committed, every step after checkout is skipped
 # and nothing is spent. The Chroma index is cached by manifest and model, so a run only pays to
 # embed labels that changed, plus one query embedding per case.
-# The answers suite also needs DRUG_RAG_ANTHROPIC_API_KEY and runs only nightly or by hand, not on push.
+# The answers and faithfulness suites also need DRUG_RAG_ANTHROPIC_API_KEY and run only nightly or by
+# hand, not on push. Faithfulness only fails a run once its judge is calibrated (see evals/README.md).
 name: evals
 
 on:
@@ -78,3 +79,9 @@ jobs:
           DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
           DRUG_RAG_ANTHROPIC_API_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY }}
         run: uv run drug-rag evals run --suite answers
+      - name: Faithfulness suite
+        if: (success() || failure()) && github.event_name != 'push' && env.HAS_KEY == 'true' && env.HAS_ANSWER_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        env:
+          DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
+          DRUG_RAG_ANTHROPIC_API_KEY: ${{ secrets.DRUG_RAG_ANTHROPIC_API_KEY }}
+        run: uv run drug-rag evals run --suite faithfulness

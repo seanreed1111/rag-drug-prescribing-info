@@ -10,6 +10,8 @@ drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
 drug-rag evals check        offline dataset checks
 drug-rag evals generate     rebuild evals/datasets/generated.yaml from the labels
 drug-rag evals run --suite safety
+drug-rag evals sample-faithfulness   write answers for a person to label
+drug-rag evals calibrate             check the faithfulness judge against those labels
 drug-rag ask "What is the boxed warning for Eliquis?"   needs both keys
 """
 
@@ -35,11 +37,27 @@ from drug_rag.answer.answer import Answerer
 from drug_rag.evals.answers import load_answer_cases
 from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
 from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
+from drug_rag.evals.faithfulness import (
+    CALIBRATION,
+    LABELS,
+    MIN_AGREED,
+    MIN_LABELS,
+    Calibration,
+    UnlabeledError,
+    Judge,
+    calibrate,
+    faithfulness_cases,
+    labels_sha256,
+    load_labels,
+    save_labels,
+    to_label,
+)
 from drug_rag.evals.suites import (
     Suite,
     Thresholds,
     failures,
     run_answer_suite,
+    run_faithfulness_suite,
     run_suite,
 )
 from drug_rag.index.embed import CohereEmbedder
@@ -96,13 +114,18 @@ def _answerer(settings: Settings) -> Answerer:
     async def retriever(question: Question) -> RetrievalResult:
         return await retrieve(question, embedder, store, k=settings.answer_passages)
 
-    model = AnthropicModel(
-        settings.answer_model,
+    return Answerer(retriever, _anthropic(settings, settings.answer_model))
+
+
+def _anthropic(settings: Settings, model: str) -> AnthropicModel:
+    if settings.anthropic_api_key is None:
+        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
+    return AnthropicModel(
+        model,
         provider=AnthropicProvider(
             api_key=settings.anthropic_api_key.get_secret_value()
         ),
     )
-    return Answerer(retriever, model)
 
 
 def _store(settings: Settings, *, rebuild: bool = False) -> ChromaStore:
@@ -300,6 +323,9 @@ class EvalsRun(BaseModel):
                 raise EvalProblemsError(problems)
             print("answers suite passed its thresholds.")
             return
+        if self.suite is Suite.FAITHFULNESS:
+            await self._faithfulness(settings, thresholds)
+            return
         embedder = _embedder(settings)
         store = _store(settings)
 
@@ -319,6 +345,102 @@ class EvalsRun(BaseModel):
             raise EvalProblemsError(problems)
         print(f"{self.suite} suite passed its thresholds.")
 
+    async def _faithfulness(
+        self, settings: Settings, thresholds: dict[str, float]
+    ) -> None:
+        cases = faithfulness_cases(
+            load_answer_cases(), load_cases(HANDWRITTEN, GENERATED)
+        )
+        report = await run_faithfulness_suite(
+            cases,
+            _answerer(settings),
+            _anthropic(settings, settings.judge_model),
+            max_concurrency=self.max_concurrency,
+            progress=True,
+        )
+        report.print(include_input=True, include_averages=True, include_reasons=True)
+        calibration = Calibration.load()
+        gates = (
+            calibration is not None
+            and LABELS.exists()
+            and calibration.gates(settings.judge_model, labels_sha256())
+        )
+        if not gates:
+            print(
+                f"faithfulness is reported, not gated: {CALIBRATION.name} doesn't show "
+                f"{MIN_AGREED} of {MIN_LABELS} agreement for {settings.judge_model} "
+                "on the current labels."
+            )
+            return
+        problems = failures(report, thresholds)
+        if problems:
+            raise EvalProblemsError(problems)
+        print("faithfulness suite passed its thresholds.")
+
+
+class EvalsSampleFaithfulness(BaseModel):
+    """Answer real questions and write them to evals/calibration for a person to label."""
+
+    n: int = Field(default=MIN_LABELS, ge=1, le=200, description="Answers to collect.")
+    overwrite: bool = Field(
+        default=False, description="Replace an existing labels file, labels and all."
+    )
+
+    async def cli_cmd(self) -> None:
+        if LABELS.exists() and not self.overwrite:
+            raise EvalProblemsError(
+                [f"{LABELS} exists; pass --overwrite to replace it and its labels"]
+            )
+        settings = get_settings()
+        answerer = _answerer(settings)
+        cases = faithfulness_cases(
+            load_answer_cases(), load_cases(HANDWRITTEN, GENERATED)
+        )
+        labels = []
+        for case in cases:
+            answered = await answerer.answer(case.inputs)
+            if answered.answer.refused:
+                continue
+            labels.append(to_label(answered, case.inputs))
+            if len(labels) == self.n:
+                break
+        save_labels(labels)
+        print(
+            f"Wrote {len(labels)} answers to {LABELS}. Set each `faithful` to true or "
+            "false, then run `drug-rag evals calibrate`."
+        )
+
+
+class EvalsCalibrate(BaseModel):
+    """Run the faithfulness judge on the hand labels and record how often it agrees."""
+
+    async def cli_cmd(self) -> None:
+        if not LABELS.exists():
+            raise EvalProblemsError(
+                [
+                    f"no {LABELS.name}; run `drug-rag evals sample-faithfulness` and label it"
+                ]
+            )
+        settings = get_settings()
+        result = await calibrate(
+            load_labels(),
+            Judge(_anthropic(settings, settings.judge_model)),
+            judge_model=settings.judge_model,
+            labels_sha=labels_sha256(),
+        )
+        result.save()
+        verdict = (
+            "gates"
+            if result.gates(settings.judge_model, result.labels_sha256)
+            else "doesn't gate yet"
+        )
+        print(
+            f"Judge {settings.judge_model} agreed on {result.agreed} of {result.total}; "
+            f"faithfulness {verdict}. Wrote {CALIBRATION}."
+        )
+        for question in result.disagreements:
+            print(f"- disagreed: {question}")
+
 
 class Ask(BaseModel):
     """Answer a question from the labels, with citations. Not medical advice."""
@@ -336,11 +458,13 @@ class Ask(BaseModel):
 
 
 class Evals(BaseModel):
-    """Retrieval and safety evals (Pydantic Evals)."""
+    """Retrieval, safety, answer and faithfulness evals (Pydantic Evals)."""
 
     check: CliSubCommand[EvalsCheck]
     generate: CliSubCommand[EvalsGenerate]
     run: CliSubCommand[EvalsRun]
+    sample_faithfulness: CliSubCommand[EvalsSampleFaithfulness]
+    calibrate: CliSubCommand[EvalsCalibrate]
 
     def cli_cmd(self) -> None:
         CliApp.run_subcommand(self)
@@ -382,6 +506,7 @@ def main(argv: list[str] | None = None) -> None:
         IncompleteIndexError,
         EmbeddingModelMismatchError,
         EvalProblemsError,
+        UnlabeledError,
     ) as exc:
         log.error("command_failed", error=str(exc))
         raise SystemExit(1) from exc

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     answer_passages: int = Field(
         default=6, ge=1, le=20, description="Label passages given to the answer model."
     )
+    judge_model: str = Field(
+        default="claude-haiku-5-5",
+        description="Anthropic model that judges answer faithfulness in evals.",
+    )
     logs_are_json: bool = Field(
         default=False,
         description="Write logs as JSON lines instead of console output.",

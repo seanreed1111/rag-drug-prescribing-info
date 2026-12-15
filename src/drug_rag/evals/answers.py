@@ -1,7 +1,7 @@
 """Answer suite: citations are real, refusals happen when they should, the footer is there.
 
-All checks here are deterministic and gate the run. LLM-judge scores (faithfulness,
-completeness) come later and only trend until they agree with hand labels.
+All checks here are deterministic and gate the run. The LLM-judged faithfulness
+suite is in faithfulness.py and only gates once the judge agrees with hand labels.
 """
 
 from __future__ import annotations
