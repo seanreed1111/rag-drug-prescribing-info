@@ -32,26 +32,30 @@ jobs:
       - name: pytest
         run: uv run pytest -q
 
-  # Golden parser tests on the real labels. Runs only once data/manifest.json is committed (after
-  # `drug-rag resolve --write` pins the set IDs). Downloads the pinned XML from DailyMed, which needs
-  # no key, then runs the tests marked `labels`.
+  # Golden parser tests on the real labels. The steps after checkout run only once data/manifest.json
+  # is committed (after `drug-rag resolve --write` pins the set IDs). They download the pinned XML from
+  # DailyMed, which needs no key, then run the tests marked `labels`. hashFiles works only in step-level
+  # conditions, so the job itself always runs.
   labels:
-    if: hashFiles('data/manifest.json') != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install uv
+        if: hashFiles('data/manifest.json') != ''
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.15"
           enable-cache: false
       - name: Sync locked dependencies
+        if: hashFiles('data/manifest.json') != ''
         run: uv sync --locked --all-packages
       - name: Download pinned labels
+        if: hashFiles('data/manifest.json') != ''
         run: uv run drug-rag download
       - name: Golden parser tests
+        if: hashFiles('data/manifest.json') != ''
         run: uv run pytest -q -m labels
 
   ruff:
