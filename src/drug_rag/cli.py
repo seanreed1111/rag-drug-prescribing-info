@@ -7,6 +7,9 @@ drug-rag download --only eliquis,keytruda
 drug-rag ingest --dry-run   parse and chunk every label, no embedding cost
 drug-rag ingest             embed and index (needs DRUG_RAG_COHERE_API_KEY in .env)
 drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
+drug-rag evals check        offline dataset checks
+drug-rag evals generate     rebuild evals/datasets/generated.yaml from the labels
+drug-rag evals run --suite safety
 """
 
 from __future__ import annotations
@@ -25,6 +28,9 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
+from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
+from drug_rag.evals.suites import Suite, Thresholds, failures, run_suite
 from drug_rag.index.embed import CohereEmbedder
 from drug_rag.index.ingest import (
     DuplicateChunkIdError,
@@ -34,7 +40,7 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.search import search
+from drug_rag.index.search import Question, RetrievalResult, retrieve, search
 from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
 from drug_rag.log import configure_logging
 from drug_rag.settings import Settings, get_settings
@@ -205,6 +211,80 @@ class Search(BaseModel):
             print(f"   {m.slug} set {m.set_id} v{m.version}, {m.effective_date}")
 
 
+class EvalProblemsError(RuntimeError):
+    """An eval dataset check or suite failed."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("\n- ".join(["eval problems:", *problems]))
+
+
+class EvalsCheck(BaseModel):
+    """Check every eval case offline: known drugs and, with labels downloaded, real sections."""
+
+    async def cli_cmd(self) -> None:
+        settings = get_settings()
+        manifest = Manifest.load(settings.manifest_path)
+        cases = load_cases(HANDWRITTEN, GENERATED)
+        problems = check_cases(
+            cases, load_catalog(), manifest=manifest, settings=settings
+        )
+        if problems:
+            raise EvalProblemsError(problems)
+        print(f"{len(cases.cases)} cases OK ({len(manifest.entries)} labels on disk).")
+
+
+class EvalsGenerate(BaseModel):
+    """Rebuild evals/datasets/generated.yaml from the downloaded labels."""
+
+    async def cli_cmd(self) -> None:
+        settings = get_settings()
+        manifest = Manifest.load(settings.manifest_path)
+        if not manifest.entries:
+            raise EvalProblemsError(["no labels downloaded; run `drug-rag download`"])
+        dataset = generate_cases(manifest, settings)
+        save_dataset(dataset, GENERATED.stem)
+        print(f"Wrote {len(dataset.cases)} cases to {GENERATED}.")
+
+
+class EvalsRun(BaseModel):
+    """Run a suite against the real index and fail below evals/thresholds.toml."""
+
+    suite: Suite = Suite.SAFETY
+    max_concurrency: int = Field(default=4, ge=1, le=16)
+
+    async def cli_cmd(self) -> None:
+        settings = get_settings()
+        embedder = _embedder(settings)
+        store = _store(settings)
+
+        async def task(question: Question) -> RetrievalResult:
+            return await retrieve(question, embedder, store)
+
+        report = await run_suite(
+            load_cases(HANDWRITTEN, GENERATED),
+            self.suite,
+            task,
+            max_concurrency=self.max_concurrency,
+            progress=True,
+        )
+        report.print(include_input=True, include_averages=True)
+        problems = failures(report, Thresholds.load(THRESHOLDS).for_suite(self.suite))
+        if problems:
+            raise EvalProblemsError(problems)
+        print(f"{self.suite} suite passed its thresholds.")
+
+
+class Evals(BaseModel):
+    """Retrieval and safety evals (Pydantic Evals)."""
+
+    check: CliSubCommand[EvalsCheck]
+    generate: CliSubCommand[EvalsGenerate]
+    run: CliSubCommand[EvalsRun]
+
+    def cli_cmd(self) -> None:
+        CliApp.run_subcommand(self)
+
+
 class DrugRag(BaseSettings):
     """Search and answer questions over FDA prescribing information."""
 
@@ -219,6 +299,7 @@ class DrugRag(BaseSettings):
     download: CliSubCommand[Download]
     ingest: CliSubCommand[Ingest]
     search: CliSubCommand[Search]
+    evals: CliSubCommand[Evals]
 
     def cli_cmd(self) -> None:
         CliApp.run_subcommand(self)
@@ -238,6 +319,7 @@ def main(argv: list[str] | None = None) -> None:
         DuplicateChunkIdError,
         IncompleteIndexError,
         EmbeddingModelMismatchError,
+        EvalProblemsError,
     ) as exc:
         log.error("command_failed", error=str(exc))
         raise SystemExit(1) from exc

@@ -16,10 +16,12 @@ drug-prescribing-info/
 ├── chroma_db/                 # ChromaDB vector store (local, gitignored)
 ├── data/                      # SPL XML labels (gitignored) and manifest.json
 ├── src/drug_rag/              # drug-rag package and CLI
+│   ├── evals/                 # Pydantic Evals case models, evaluators and suites
 │   ├── index/                 # Cohere embedder, Chroma store, ingest and search
 │   ├── parse/                 # SPL XML section parser and chunker
 │   └── sources/               # labels.toml, DailyMed client, downloader
 ├── tests/                     # drug-rag tests (no network, no keys)
+├── evals/                     # eval datasets, thresholds.toml, how to run them
 ├── plan/                      # Implementation plans and design docs
 └── thoughts/                  # Research notes and exploratory docs
 ```
@@ -66,6 +68,10 @@ uv run drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
 ```
 
 Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; other errors stop the run. `search` returns the closest chunks with their drug, section, set ID and label version. It doesn't generate an answer.
+
+## Evals
+
+Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. See [`evals/README.md`](evals/README.md).
 
 ## Date Collected
 

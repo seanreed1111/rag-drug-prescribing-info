@@ -73,11 +73,6 @@ def _write_label(data_dir: Path, xml: bytes, *, version: int = 27) -> Manifest:
     return Manifest(entries={"examplol": entry})
 
 
-@pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path / "data", chroma_dir=tmp_path / "chroma")
-
-
 def _store(settings: Settings, model: str = "hashing-256", **kw: Any) -> ChromaStore:
     return ChromaStore(
         settings.chroma_dir, collection_name="test", embed_model=model, **kw

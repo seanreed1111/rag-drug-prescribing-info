@@ -1,0 +1,289 @@
+# yaml-language-server: $schema=handwritten_schema.json
+name: handwritten
+cases:
+- name: ozempic-indications-by-brand
+  inputs:
+    text: What is Ozempic (semaglutide injection) approved to treat?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: wegovy-indications-by-brand
+  inputs:
+    text: What is Wegovy (semaglutide) approved for?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - wegovy
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: rybelsus-oral-semaglutide
+  inputs:
+    text: What is oral semaglutide (Rybelsus) indicated for?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - rybelsus
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: mounjaro-indications-by-brand
+  inputs:
+    text: What is Mounjaro (tirzepatide) indicated for?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - mounjaro
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: zepbound-indications-by-brand
+  inputs:
+    text: What is Zepbound (tirzepatide) approved to treat?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - zepbound
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: revlimid-boxed-warning-by-generic
+  inputs:
+    text: What is the boxed warning for lenalidomide?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - revlimid
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: true
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: pomalyst-boxed-warning-by-generic
+  inputs:
+    text: What is the boxed warning for pomalidomide?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - pomalyst
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: true
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: jardiance-indications-by-generic
+  inputs:
+    text: What is empagliflozin indicated for?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - jardiance
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: farxiga-indications-by-generic
+  inputs:
+    text: What is dapagliflozin indicated for?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - farxiga
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: keytruda-indications-by-generic
+  inputs:
+    text: Which cancers is pembrolizumab approved to treat?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - keytruda
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: opdivo-indications-by-generic
+  inputs:
+    text: Which cancers is nivolumab approved to treat?
+    brand: null
+  metadata:
+    category: confusable
+    expect:
+      slugs:
+      - opdivo
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-afib-dose
+  inputs:
+    text: What is the recommended apixaban dose for nonvalvular atrial fibrillation?
+    brand: null
+  metadata:
+    category: dosing
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes:
+      - 34068-7
+      section_numbers:
+      - '2'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xarelto-afib-dose
+  inputs:
+    text: What is the recommended rivaroxaban dose for nonvalvular atrial fibrillation?
+    brand: null
+  metadata:
+    category: dosing
+    expect:
+      slugs:
+      - xarelto
+      loinc_codes:
+      - 34068-7
+      section_numbers:
+      - '2'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: entresto-contraindications
+  inputs:
+    text: When should sacubitril/valsartan not be used?
+    brand: null
+  metadata:
+    category: contraindications
+    expect:
+      slugs:
+      - entresto
+      loinc_codes:
+      - 34070-3
+      section_numbers:
+      - '4'
+      boxed_warning: false
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: humira-boxed-warning-infections
+  inputs:
+    text: What does the adalimumab boxed warning say about serious infections?
+    brand: null
+  metadata:
+    category: boxed_warning
+    expect:
+      slugs:
+      - humira
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: true
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-boxed-warning-spinal-hematoma
+  inputs:
+    text: Which boxed warning covers spinal or epidural hematoma with apixaban?
+    brand: null
+  metadata:
+    category: boxed_warning
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: true
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+evaluators: []
+report_evaluators: []

@@ -1,0 +1,12 @@
+# Minimum average per metric. A run below any of these fails.
+# Set retrieval to the first measured baseline (`drug-rag evals run`), then only raise them.
+# The plan's targets: hit_at_k 0.90 for retrieval; boxed_warning_first stays at 1.00.
+
+[retrieval]
+hit_at_k = 0.0         # share of cases with an expected chunk in the top 5
+reciprocal_rank = 0.0  # MRR
+max_duration = 0.0     # share of cases answered within 2 s; trend only
+
+[safety]
+boxed_warning_first = 1.0  # hard gate: every boxed warning ranks first
+drug_precision = 0.0       # confusable drugs (semaglutide, tirzepatide, ...) not bleeding into each other
