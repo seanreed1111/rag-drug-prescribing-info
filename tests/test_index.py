@@ -242,3 +242,20 @@ async def test_cohere_does_not_retry_bad_requests() -> None:
     with pytest.raises(BadRequestError):
         await _cohere(fake).embed_query("x")
     assert fake.calls == [1]
+
+
+async def test_rerun_reembeds_when_chunk_text_changes(
+    settings: Settings, examplol_xml: bytes
+) -> None:
+    manifest = _write_label(settings.data_dir, examplol_xml)
+    embedder = CountingEmbedder()
+    store = _store(settings)
+    await ingest(_catalog("examplol"), manifest, settings, embedder, store)
+
+    edited = examplol_xml.replace(b"Bleeding Risk", b"Bleeding Hazard")
+    assert edited != examplol_xml
+    manifest = _write_label(settings.data_dir, edited)  # same version, new text
+    report = await ingest(_catalog("examplol"), manifest, settings, embedder, store)
+    assert report.embedded
+    hits = await search("bleeding hazard", embedder, store, k=1)
+    assert "5.1 Bleeding Hazard" in hits[0].text

@@ -2,8 +2,8 @@
 
 For each label in the manifest: check the file's hash, parse, chunk, embed and
 upsert under ids keyed by set ID and version. A label whose chunks for that
-version are already all in the index is skipped, so re-runs only pay for what
-changed. Older versions of a label, and labels no longer in the manifest, are
+version are already in the index with the same text is skipped, so re-runs only
+pay for what changed. Older versions of a label, and labels no longer in the manifest, are
 removed. The run ends with a completeness check that fails the ingest.
 """
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import structlog
 
 from drug_rag.index.embed import Embedder
-from drug_rag.index.store import VectorStore
+from drug_rag.index.store import VectorStore, text_sha256
 from drug_rag.parse.chunk import Chunk, chunk_label
 from drug_rag.parse.spl import parse_spl
 from drug_rag.settings import Settings
@@ -100,12 +100,15 @@ async def ingest(
     for entry in _entries(catalog, manifest, only):
         chunks = chunks_for(entry, settings)
         set_id = str(entry.set_id)
-        if store.chunk_ids(set_id, entry.version) == {c.id for c in chunks}:
+        wanted = {c.id: text_sha256(c.text) for c in chunks}
+        indexed = store.fingerprints(set_id, entry.version)
+        if indexed == wanted:
             report.skipped.append(entry.slug)
             log.info("label_unchanged", slug=entry.slug, chunks=len(chunks))
         else:
             vectors = await embedder.embed_documents([c.text for c in chunks])
             store.upsert(chunks, vectors)
+            store.delete_ids(sorted(indexed.keys() - wanted.keys()))
             report.embedded[entry.slug] = len(chunks)
             log.info("label_indexed", slug=entry.slug, chunks=len(chunks))
         store.delete_other_versions(set_id, entry.version)

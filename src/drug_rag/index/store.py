@@ -6,6 +6,7 @@ with a different model fails loudly instead of returning nonsense.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -47,11 +48,13 @@ class StoreInfo:
 
 
 class VectorStore(Protocol):
-    def chunk_ids(self, set_id: str, version: int) -> set[str]: ...
+    def fingerprints(self, set_id: str, version: int) -> dict[str, str]: ...
 
     def upsert(
         self, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
     ) -> None: ...
+
+    def delete_ids(self, ids: Sequence[str]) -> None: ...
 
     def delete_other_versions(self, set_id: str, version: int) -> None: ...
 
@@ -64,8 +67,19 @@ class VectorStore(Protocol):
     def info(self) -> StoreInfo: ...
 
 
-def _flat(meta: ChunkMetadata) -> dict[str, str | int | bool]:
-    return {k: v for k, v in meta.model_dump(mode="json").items() if v is not None}
+TEXT_SHA256 = "text_sha256"
+
+
+def text_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _flat(chunk: Chunk) -> dict[str, str | int | bool]:
+    flat: dict[str, str | int | bool] = {
+        k: v for k, v in chunk.metadata.model_dump(mode="json").items() if v is not None
+    }
+    flat[TEXT_SHA256] = text_sha256(chunk.text)
+    return flat
 
 
 class ChromaStore:
@@ -117,11 +131,17 @@ class ChromaStore:
                 f"collection stores {stored}-dimension vectors, got {dimension}"
             )
 
-    def chunk_ids(self, set_id: str, version: int) -> set[str]:
+    def fingerprints(self, set_id: str, version: int) -> dict[str, str]:
+        """Chunk id to the sha256 of its text, for one label version."""
         got = self._collection.get(
-            where={"$and": [{"set_id": set_id}, {"version": version}]}, include=[]
+            where={"$and": [{"set_id": set_id}, {"version": version}]},
+            include=["metadatas"],
         )
-        return set(got["ids"])
+        metas: Sequence[Mapping[str, Any]] = got["metadatas"] or []
+        return {
+            i: str(m.get(TEXT_SHA256, ""))
+            for i, m in zip(got["ids"], metas, strict=True)
+        }
 
     def upsert(
         self, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
@@ -138,8 +158,12 @@ class ChromaStore:
             ids=[c.id for c in chunks],
             embeddings=[list(e) for e in embeddings],
             documents=[c.text for c in chunks],
-            metadatas=[_flat(c.metadata) for c in chunks],
+            metadatas=[_flat(c) for c in chunks],
         )
+
+    def delete_ids(self, ids: Sequence[str]) -> None:
+        if ids:
+            self._collection.delete(ids=list(ids))
 
     def delete_other_versions(self, set_id: str, version: int) -> None:
         self._collection.delete(
