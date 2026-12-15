@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +40,20 @@ class Settings(BaseSettings):
         description="Labels downloaded at once; DailyMed is a shared public service.",
     )
     http_timeout_seconds: float = Field(default=60.0, gt=0)
+    cohere_api_key: SecretStr | None = Field(
+        default=None,
+        description="Cohere key for embeddings. Keep it in .env, never in the shell or CI env.",
+    )
+    embed_model: str = Field(
+        default="embed-v5.0-pro", description="Cohere embedding model."
+    )
+    embed_batch_size: int = Field(
+        default=96, ge=1, le=96, description="Texts per embed call (Cohere max 96)."
+    )
+    chroma_dir: Path = Field(
+        default=REPO_ROOT / "chroma_db", description="Folder for the Chroma index."
+    )
+    collection_name: str = Field(default="prescribing_info")
     logs_are_json: bool = Field(
         default=False,
         description="Write logs as JSON lines instead of console output.",

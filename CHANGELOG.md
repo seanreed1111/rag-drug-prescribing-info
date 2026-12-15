@@ -4,7 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased] — 2026-02-20
+## [0.2.0] — unreleased
+
+### Breaking
+
+- The PDF pipeline (`packages/parser-v1`, LlamaIndex, `ingest_pdfs.py`, `query.py`) is gone. Labels come from DailyMed SPL XML and are indexed with `drug-rag ingest`; search with `drug-rag search`.
+- The Cohere key is now `DRUG_RAG_COHERE_API_KEY` (was `COHERE_API_KEY`), read from `.env`.
+- The default embedding model is `embed-v5.0-pro` (was `embed-v4.0`), so an old `chroma_db/` must be rebuilt: `drug-rag ingest --rebuild`.
+
+## [0.1.0] — 2026-02-20
 
 ### New Features
 
