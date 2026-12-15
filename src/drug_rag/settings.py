@@ -78,6 +78,14 @@ class Settings(BaseSettings):
         default="claude-haiku-5-5",
         description="Anthropic model that judges answer faithfulness in evals.",
     )
+    logs_prompts: bool = Field(
+        default=False,
+        description="Put question text and model prompts in logs and traces. They can hold health details.",
+    )
+    logfire_token: SecretStr | None = Field(
+        default=None,
+        description="Logfire write token. Without it, traces stay on this machine.",
+    )
     logs_are_json: bool = Field(
         default=False,
         description="Write logs as JSON lines instead of console output.",

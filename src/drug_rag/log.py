@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 
+import logfire
 import structlog
 
 
@@ -22,6 +23,7 @@ def configure_logging(
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
+            logfire.StructlogProcessor(),  # also sent to Logfire, only when a token is set
             renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(level),

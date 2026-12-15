@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
+import logfire
 from pydantic import BaseModel, ConfigDict, Field
 
 from drug_rag.index.drugs import DrugMatcher, sorted_slugs
@@ -21,6 +22,7 @@ from drug_rag.index.embed import Embedder
 from drug_rag.index.rerank import Reranker
 from drug_rag.index.store import VectorStore
 from drug_rag.parse.chunk import ChunkMetadata
+from drug_rag.tracing import question_attrs
 
 
 class Question(BaseModel):
@@ -73,17 +75,32 @@ async def retrieve(
     reranker: Reranker | None = None,
     candidates: int = 30,
 ) -> RetrievalResult:
-    slugs = drug_filter(question, drugs)
-    vector = await embedder.embed_query(question.text)
-    pool = max(k, candidates) if reranker is not None else k
-    found = store.query(vector, k=pool, slugs=slugs or None)
-    hits = [
-        RetrievedChunk(id=h.id, text=h.text, metadata=h.metadata, distance=h.distance)
-        for h in found
-    ]
-    if reranker is not None and hits:
-        ranked = await reranker.rerank(question.text, [h.text for h in hits], top_n=k)
+    with logfire.span("retrieve", k=k, **question_attrs(question.text)) as span:
+        slugs = drug_filter(question, drugs)
+        vector = await embedder.embed_query(question.text)
+        pool = max(k, candidates) if reranker is not None else k
+        found = store.query(vector, k=pool, slugs=slugs or None)
         hits = [
-            hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked
+            RetrievedChunk(
+                id=h.id, text=h.text, metadata=h.metadata, distance=h.distance
+            )
+            for h in found
         ]
-    return RetrievalResult(hits=hits[:k], drug_filter=slugs)
+        if reranker is not None and hits:
+            ranked = await reranker.rerank(
+                question.text, [h.text for h in hits], top_n=k
+            )
+            hits = [
+                hits[r.index].model_copy(update={"rerank_score": r.score})
+                for r in ranked
+            ]
+        hits = hits[:k]
+        span.set_attributes(
+            {
+                "drug_filter": slugs,
+                "candidates": len(found),
+                "reranked": reranker is not None,
+                "chunk_ids": [h.id for h in hits],
+            }
+        )
+    return RetrievalResult(hits=hits, drug_filter=slugs)

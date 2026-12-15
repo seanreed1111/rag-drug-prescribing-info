@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file.
 
 ### New
 
+- Logfire tracing for ingest, retrieval, answers, model calls and downloads, sent only when `DRUG_RAG_LOGFIRE_TOKEN` is set. Question text stays out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`.
+
 - Retrieval only searches the labels of the drugs a question names (brand, generic or ingredient), then reranks 30 candidates down to the top 5.
 
 - `drug-rag ask`: answers from retrieved passages only, with citations to label sections, refusals for out-of-scope or personal-advice questions and a not-medical-advice footer. Needs `DRUG_RAG_ANTHROPIC_API_KEY`.
