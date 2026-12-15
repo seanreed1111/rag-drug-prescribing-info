@@ -79,6 +79,17 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 
 `search` prints each chunk with its drug, section, set ID, label version and score.
 
+## Keeping labels current
+
+FDA labels change: a new boxed warning or dose change publishes a new version under the same set ID. `drug-rag refresh` compares each pinned label's version in `data/manifest.json` with the newest version published, and lists the labels that are stale (a newer version exists), missing (pinned but never downloaded) or unknown (the source has no such set ID).
+
+```bash
+uv run drug-rag refresh           # list what changed; free, no keys needed
+uv run drug-rag refresh --apply   # download only those labels and re-embed them; needs DRUG_RAG_COHERE_API_KEY
+```
+
+Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` checks openFDA's label API instead, which is useful where DailyMed is unreachable; the label download itself still comes from DailyMed. Commit the updated `data/manifest.json` after an `--apply` so everyone indexes the same versions.
+
 ## Asking a question
 
 `drug-rag ask` retrieves the top passages and has Claude (`claude-sonnet-5-5` by default, through pydantic-ai) answer from them alone. The answer is a typed `Answer(text, citations, refused)`:

@@ -14,6 +14,8 @@ from uuid import UUID
 import httpx2
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from drug_rag.sources.versions import LatestVersion
+
 USER_AGENT = "drug-rag/0.2 (+https://github.com/seanreed1111/rag-drug-prescribing-info)"
 
 
@@ -87,6 +89,16 @@ class DailyMedClient:
         resp = await self._client.get(f"spls/{set_id}/history.json")
         resp.raise_for_status()
         return [SplVersion.model_validate(item) for item in resp.json().get("data", [])]
+
+    async def latest(self, set_id: UUID) -> LatestVersion | None:
+        """The newest published version of a label, from its history."""
+        versions = await self.history(set_id)
+        if not versions:
+            return None
+        newest = max(versions, key=lambda v: v.version)
+        return LatestVersion(
+            version=newest.version, effective_date=newest.published_date
+        )
 
     async def fetch_spl_xml(self, set_id: UUID) -> bytes:
         """The current version of a label as SPL XML."""
