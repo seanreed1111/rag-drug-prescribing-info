@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic SPL for tests. It copies the structure of a real DailyMed label
+  (HL7 v3 document, LOINC section codes, nested subsections, a table) but the
+  drug "Examplol" and every word of text are made up. Not medical information.
+-->
+<document xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <id root="11111111-2222-4333-8444-555555555555"/>
+  <code code="34391-3" codeSystem="2.16.840.1.113883.6.1" displayName="HUMAN PRESCRIPTION DRUG LABEL"/>
+  <title>These highlights do not include all the information needed to use <content styleCode="bold">EXAMPLOL</content> safely and effectively.</title>
+  <effectiveTime value="20260212"/>
+  <setId root="0f0e0d0c-0b0a-4909-8807-060504030201"/>
+  <versionNumber value="27"/>
+  <component>
+    <structuredBody>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000001"/>
+          <code code="48780-1" codeSystem="2.16.840.1.113883.6.1" displayName="SPL PRODUCT DATA ELEMENTS SECTION"/>
+          <title/>
+          <text><paragraph>Examplol 5 mg tablet, film coated</paragraph></text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000002"/>
+          <code code="43683-2" codeSystem="2.16.840.1.113883.6.1" displayName="RECENT MAJOR CHANGES SECTION"/>
+          <title>RECENT MAJOR CHANGES</title>
+          <excerpt>
+            <highlight>
+              <text><paragraph>Warnings and Precautions, Bleeding Risk (5.1) 01/2026</paragraph></text>
+            </highlight>
+          </excerpt>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000003"/>
+          <code code="34066-1" codeSystem="2.16.840.1.113883.6.1" displayName="BOXED WARNING SECTION"/>
+          <title>WARNING: (A) PREMATURE DISCONTINUATION OF EXAMPLOL INCREASES THE RISK OF THROMBOTIC EVENTS (B) SPINAL/EPIDURAL HEMATOMA</title>
+          <text>
+            <paragraph><content styleCode="bold">(A) Premature discontinuation of Examplol increases the risk of thrombotic events.</content> If Examplol is stopped for a reason other than bleeding, consider coverage with another anticoagulant.</paragraph>
+            <paragraph><content styleCode="bold">(B) Spinal/epidural hematoma</content> may occur in patients treated with Examplol who receive neuraxial anesthesia.</paragraph>
+          </text>
+          <excerpt>
+            <highlight>
+              <text><paragraph>Premature discontinuation increases the risk of thrombotic events. Spinal/epidural hematoma may occur.</paragraph></text>
+            </highlight>
+          </excerpt>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000004"/>
+          <code code="34067-9" codeSystem="2.16.840.1.113883.6.1" displayName="INDICATIONS &amp; USAGE SECTION"/>
+          <title>1 INDICATIONS AND USAGE</title>
+          <excerpt>
+            <highlight>
+              <text><paragraph>Examplol is a made-up factor Q inhibitor indicated to reduce the risk of imaginary events and to treat pretend thrombosis. (1)</paragraph></text>
+            </highlight>
+          </excerpt>
+          <component>
+            <section>
+              <id root="a0000000-0000-4000-8000-000000000005"/>
+              <code code="42229-5" codeSystem="2.16.840.1.113883.6.1" displayName="SPL UNCLASSIFIED SECTION"/>
+              <title>1.1 Reduction of Risk of Imaginary Events</title>
+              <text><paragraph>Examplol is indicated to reduce the risk of imaginary events in adults.</paragraph></text>
+            </section>
+          </component>
+          <component>
+            <section>
+              <id root="a0000000-0000-4000-8000-000000000006"/>
+              <code code="42229-5" codeSystem="2.16.840.1.113883.6.1" displayName="SPL UNCLASSIFIED SECTION"/>
+              <title>1.2 Treatment of Pretend Thrombosis</title>
+              <text><paragraph>Examplol is indicated for the treatment of pretend thrombosis.</paragraph></text>
+            </section>
+          </component>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000007"/>
+          <code code="34068-7" codeSystem="2.16.840.1.113883.6.1" displayName="DOSAGE &amp; ADMINISTRATION SECTION"/>
+          <title>2 DOSAGE AND ADMINISTRATION</title>
+          <text><paragraph>Take Examplol by mouth with or without food.</paragraph></text>
+          <component>
+            <section>
+              <id root="a0000000-0000-4000-8000-000000000008"/>
+              <code code="42229-5" codeSystem="2.16.840.1.113883.6.1" displayName="SPL UNCLASSIFIED SECTION"/>
+              <title>2.1 Recommended Dosage</title>
+              <text>
+                <paragraph>The recommended dosage depends on the indication.</paragraph>
+                <table>
+                  <caption>Table 1: Recommended Dosage</caption>
+                  <thead><tr><th>Indication</th><th>Dosage</th></tr></thead>
+                  <tbody>
+                    <tr><td>Imaginary events</td><td>5 mg twice daily</td></tr>
+                    <tr><td>Pretend thrombosis</td><td>10 mg twice daily for 7 days, then 5 mg twice daily</td></tr>
+                  </tbody>
+                </table>
+              </text>
+            </section>
+          </component>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000009"/>
+          <code code="34070-3" codeSystem="2.16.840.1.113883.6.1" displayName="CONTRAINDICATIONS SECTION"/>
+          <title>4 CONTRAINDICATIONS</title>
+          <text><list listType="unordered"><item>Active pathological bleeding</item><item>Severe hypersensitivity to Examplol</item></list></text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000010"/>
+          <code code="43685-7" codeSystem="2.16.840.1.113883.6.1" displayName="WARNINGS AND PRECAUTIONS SECTION"/>
+          <title>5 WARNINGS AND PRECAUTIONS</title>
+          <component>
+            <section>
+              <id root="a0000000-0000-4000-8000-000000000011"/>
+              <code code="42229-5" codeSystem="2.16.840.1.113883.6.1" displayName="SPL UNCLASSIFIED SECTION"/>
+              <title>5.1 Bleeding Risk</title>
+              <text><paragraph>Examplol increases the risk of bleeding and can cause serious, potentially fatal, bleeding.</paragraph></text>
+            </section>
+          </component>
+          <component>
+            <section>
+              <id root="a0000000-0000-4000-8000-000000000012"/>
+              <code code="42229-5" codeSystem="2.16.840.1.113883.6.1" displayName="SPL UNCLASSIFIED SECTION"/>
+              <title>5.2 Spinal/Epidural Anesthesia or Puncture</title>
+              <text><paragraph>Epidural or spinal hematomas may occur in patients treated with Examplol.</paragraph></text>
+            </section>
+          </component>
+        </section>
+      </component>
+      <component>
+        <section>
+          <id root="a0000000-0000-4000-8000-000000000013"/>
+          <code code="34084-4" codeSystem="2.16.840.1.113883.6.1" displayName="ADVERSE REACTIONS SECTION"/>
+          <title>6 ADVERSE REACTIONS</title>
+          <text><paragraph>The most common adverse reaction is pretend bruising.</paragraph></text>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</document>
