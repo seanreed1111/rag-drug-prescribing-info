@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from pydantic import BaseModel
 from pydantic_ai.messages import (
     ModelMessage,
     ModelResponse,
@@ -24,8 +25,8 @@ from drug_rag.settings import Settings
 from tests.test_index import _catalog, _store, _write_label
 
 
-def scripted(draft: Callable[[str], Draft]) -> FunctionModel:
-    """A model that answers with ``draft(prompt)`` through the output tool."""
+def scripted(draft: Callable[[str], BaseModel]) -> FunctionModel:
+    """A model that returns ``draft(prompt)`` through its output tool."""
 
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         prompt = next(

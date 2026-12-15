@@ -8,6 +8,7 @@ passages don't answer are refused.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,6 +76,17 @@ class Draft(BaseModel):
     refusal_reason: str | None = None
 
 
+@dataclass(frozen=True)
+class Answered:
+    answer: Answer
+    retrieved: list[RetrievedChunk]
+    cited: list[RetrievedChunk]
+
+    @property
+    def cited_passages(self) -> dict[str, str]:
+        return {h.id: h.text for h in self.cited}
+
+
 class Retriever(Protocol):
     async def __call__(self, question: Question) -> RetrievalResult: ...
 
@@ -113,11 +125,22 @@ class Answerer:
         self._agent = Agent(model, output_type=Draft, instructions=INSTRUCTIONS)
 
     async def __call__(self, question: Question) -> Answer:
-        result = await self._retrieve(question)
-        hits = result.hits
-        set_eval_attribute("retrieved_ids", [h.id for h in hits])
+        answered = await self.answer(question)
+        set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
+        set_eval_attribute("cited_passages", answered.cited_passages)
+        return answered.answer
+
+    async def answer(self, question: Question) -> Answered:
+        """The answer plus the chunks behind it, for evals and calibration."""
+        hits = (await self._retrieve(question)).hits
         if not hits:
-            return Answer(text=f"{NO_PASSAGES}\n\n{FOOTER}", citations=[], refused=True)
+            return Answered(
+                answer=Answer(
+                    text=f"{NO_PASSAGES}\n\n{FOOTER}", citations=[], refused=True
+                ),
+                retrieved=[],
+                cited=[],
+            )
         run = await self._agent.run(passages_prompt(question, hits))
         draft = run.output
         cited = [hits[n - 1] for n in dict.fromkeys(draft.cited) if 1 <= n <= len(hits)]
@@ -129,8 +152,12 @@ class Answerer:
             and draft.refusal_reason not in text
         ):
             text = f"{text}\n\n{draft.refusal_reason}"
-        return Answer(
-            text=f"{text}\n\n{FOOTER}",
-            citations=[] if refused else [_citation(h) for h in cited],
-            refused=refused,
+        return Answered(
+            answer=Answer(
+                text=f"{text}\n\n{FOOTER}",
+                citations=[] if refused else [_citation(h) for h in cited],
+                refused=refused,
+            ),
+            retrieved=hits,
+            cited=[] if refused else cited,
         )

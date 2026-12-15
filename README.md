@@ -87,7 +87,7 @@ Question text isn't logged.
 
 ## Evals
 
-Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. The answers suite checks that citations are real, refusals happen when they should, key facts are mentioned and the footer is always there. See [`evals/README.md`](evals/README.md).
+Retrieval and safety suites in Pydantic Evals check that the right drug and section come back, and that every boxed warning ranks first for a safety question. The answers suite checks that citations are real, refusals happen when they should, key facts are mentioned and the footer is always there. The faithfulness suite has an LLM judge check that answers say only what their passages say, and gates only after the judge agrees with your own labels on 27 of 30. See [`evals/README.md`](evals/README.md).
 
 ## Date Collected
 

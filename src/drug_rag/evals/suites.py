@@ -1,4 +1,4 @@
-"""The retrieval and safety suites, their thresholds, and how a run is judged."""
+"""The eval suites, their thresholds, and how a run is judged."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_evals import Dataset
+from pydantic_ai.models import Model
+from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import MaxDuration
 from pydantic_evals.reporting import EvaluationReport
 
@@ -20,6 +21,7 @@ from drug_rag.evals.cases import (
     CaseMeta,
     RetrievalDataset,
 )
+from drug_rag.evals.faithfulness import build_faithfulness_suite
 from drug_rag.evals.evaluators import (
     BoxedWarningFirst,
     DrugPrecision,
@@ -36,6 +38,7 @@ class Suite(StrEnum):
     RETRIEVAL = "retrieval"
     SAFETY = "safety"
     ANSWERS = "answers"
+    FAITHFULNESS = "faithfulness"
 
 
 class Thresholds(BaseModel):
@@ -46,6 +49,7 @@ class Thresholds(BaseModel):
     retrieval: dict[str, float] = Field(default_factory=dict)
     safety: dict[str, float] = Field(default_factory=dict)
     answers: dict[str, float] = Field(default_factory=dict)
+    faithfulness: dict[str, float] = Field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> Thresholds:
@@ -56,6 +60,7 @@ class Thresholds(BaseModel):
             Suite.RETRIEVAL: self.retrieval,
             Suite.SAFETY: self.safety,
             Suite.ANSWERS: self.answers,
+            Suite.FAITHFULNESS: self.faithfulness,
         }[suite]
 
 
@@ -134,4 +139,17 @@ async def run_answer_suite(
         repeat=repeat,
         max_concurrency=max_concurrency,
         progress=progress,
+    )
+
+
+async def run_faithfulness_suite(
+    cases: list[Case[Question, Answer, AnswerCaseMeta]],
+    answer: AnswerFn,
+    judge_model: Model | str,
+    *,
+    max_concurrency: int = 4,
+    progress: bool = False,
+) -> EvaluationReport[Question, Answer, AnswerCaseMeta]:
+    return await build_faithfulness_suite(cases, judge_model).evaluate(
+        answer, name="faithfulness", max_concurrency=max_concurrency, progress=progress
     )
