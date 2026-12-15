@@ -7,13 +7,14 @@ drug-rag download --only eliquis,keytruda
 drug-rag refresh            which labels have a newer version (--apply downloads and re-indexes them)
 drug-rag ingest --dry-run   parse and chunk every label, no embedding cost
 drug-rag ingest             embed and index (needs DRUG_RAG_COHERE_API_KEY in .env)
-drug-rag search "What is the boxed warning for Eliquis?" --brand Eliquis
+drug-rag search "What is the boxed warning for Eliquis?" --drug Eliquis
 drug-rag evals check        offline dataset checks
 drug-rag evals generate     rebuild evals/datasets/generated.yaml from the labels
 drug-rag evals run --suite safety
 drug-rag evals sample-faithfulness   write answers for a person to label
 drug-rag evals calibrate             check the faithfulness judge against those labels
 drug-rag ask "What is the boxed warning for Eliquis?"   needs both keys
+drug-rag serve              HTTP API on 127.0.0.1:8000 (POST /ask, GET /labels)
 """
 
 from __future__ import annotations
@@ -21,9 +22,6 @@ from __future__ import annotations
 import asyncio
 import sys
 
-import cohere
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 import structlog
 from pydantic import BaseModel, Field
 from pydantic_settings import (
@@ -34,7 +32,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from drug_rag.answer.answer import Answerer
 from drug_rag.evals.answers import load_answer_cases
 from drug_rag.evals.cases import GENERATED, HANDWRITTEN, THRESHOLDS, load_cases
 from drug_rag.evals.generate import check_cases, generate_cases, save_dataset
@@ -61,7 +58,6 @@ from drug_rag.evals.suites import (
     run_faithfulness_suite,
     run_suite,
 )
-from drug_rag.index.embed import CohereEmbedder
 from drug_rag.index.ingest import (
     DuplicateChunkIdError,
     IncompleteIndexError,
@@ -70,10 +66,10 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.drugs import DrugMatcher, UnknownDrugError
-from drug_rag.index.rerank import CohereReranker
-from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
-from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
+from drug_rag.index.drugs import UnknownDrugError
+from drug_rag.index.search import Question
+from drug_rag.index.store import EmbeddingModelMismatchError
+from drug_rag import wiring
 from drug_rag.log import configure_logging
 from drug_rag.tracing import configure_tracing
 from drug_rag.settings import Settings, get_settings
@@ -90,84 +86,6 @@ from drug_rag.sources.refresh import Freshness, check_freshness
 from drug_rag.sources.resolve import is_confident, suggest
 
 log = structlog.get_logger(__name__)
-
-
-class MissingApiKeyError(RuntimeError):
-    """The command needs a key that isn't set."""
-
-
-def _cohere(settings: Settings) -> cohere.AsyncClientV2:
-    if settings.cohere_api_key is None:
-        raise MissingApiKeyError(
-            "set DRUG_RAG_COHERE_API_KEY in .env (or use `drug-rag ingest --dry-run`)"
-        )
-    return cohere.AsyncClientV2(
-        api_key=settings.cohere_api_key.get_secret_value(),
-        timeout=settings.http_timeout_seconds,
-        max_retries=0,  # the embedder and reranker retry rate limits themselves
-    )
-
-
-def _embedder(settings: Settings) -> CohereEmbedder:
-    return CohereEmbedder(
-        _cohere(settings),
-        model=settings.embed_model,
-        batch_size=settings.embed_batch_size,
-    )
-
-
-def _retriever(settings: Settings, *, k: int) -> RetrieveFn:
-    """The retrieval path every command uses: drug filter, vector search, rerank."""
-    embedder = _embedder(settings)
-    store = _store(settings)
-    drugs = DrugMatcher(load_catalog())
-    reranker = (
-        None
-        if settings.skips_rerank
-        else CohereReranker(_cohere(settings), model=settings.rerank_model)
-    )
-
-    async def run(question: Question) -> RetrievalResult:
-        return await retrieve(
-            question,
-            embedder,
-            store,
-            k=k,
-            drugs=drugs,
-            reranker=reranker,
-            candidates=settings.rerank_candidates,
-        )
-
-    return run
-
-
-def _answerer(settings: Settings) -> Answerer:
-    if settings.anthropic_api_key is None:
-        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
-    return Answerer(
-        _retriever(settings, k=settings.answer_passages),
-        _anthropic(settings, settings.answer_model),
-    )
-
-
-def _anthropic(settings: Settings, model: str) -> AnthropicModel:
-    if settings.anthropic_api_key is None:
-        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
-    return AnthropicModel(
-        model,
-        provider=AnthropicProvider(
-            api_key=settings.anthropic_api_key.get_secret_value()
-        ),
-    )
-
-
-def _store(settings: Settings, *, rebuild: bool = False) -> ChromaStore:
-    return ChromaStore(
-        settings.chroma_dir,
-        collection_name=settings.collection_name,
-        embed_model=settings.embed_model,
-        rebuild=rebuild,
-    )
 
 
 def _client() -> DailyMedClient:
@@ -281,7 +199,8 @@ class Refresh(BaseModel):
             if todo:
                 print("Run `drug-rag refresh --apply` to download and re-index them.")
             return
-        embedder = _embedder(settings)  # fail on a missing key before downloading
+        # fail on a missing key before downloading
+        embedder = wiring.cohere_embedder(settings)
         async with _client() as client:
             manifest = await download_labels(
                 catalog, settings, client, only=frozenset(todo)
@@ -291,7 +210,7 @@ class Refresh(BaseModel):
             manifest,
             settings,
             embedder,
-            _store(settings),
+            wiring.chroma_store(settings),
             only=frozenset(todo),
         )
         print(
@@ -327,8 +246,8 @@ class Ingest(BaseModel):
             catalog,
             manifest,
             settings,
-            _embedder(settings),
-            _store(settings, rebuild=self.rebuild),
+            wiring.cohere_embedder(settings),
+            wiring.chroma_store(settings, rebuild=self.rebuild),
             only=only,
         )
         print(
@@ -348,7 +267,7 @@ class Search(BaseModel):
 
     async def cli_cmd(self) -> None:
         settings = get_settings()
-        result = await _retriever(settings, k=self.k)(
+        result = await wiring.retriever(settings, k=self.k)(
             Question(text=self.question, drug=self.drug)
         )
         if result.drug_filter:
@@ -414,7 +333,7 @@ class EvalsRun(BaseModel):
         if self.suite is Suite.ANSWERS:
             answers = await run_answer_suite(
                 load_answer_cases(),
-                _answerer(settings),
+                wiring.answerer(settings),
                 repeat=self.repeat,
                 max_concurrency=self.max_concurrency,
                 progress=True,
@@ -431,7 +350,7 @@ class EvalsRun(BaseModel):
         report = await run_suite(
             load_cases(HANDWRITTEN, GENERATED),
             self.suite,
-            _retriever(settings, k=5),
+            wiring.retriever(settings, k=5),
             max_concurrency=self.max_concurrency,
             progress=True,
         )
@@ -449,8 +368,8 @@ class EvalsRun(BaseModel):
         )
         report = await run_faithfulness_suite(
             cases,
-            _answerer(settings),
-            _anthropic(settings, settings.judge_model),
+            wiring.answerer(settings),
+            wiring.anthropic_model(settings, settings.judge_model),
             max_concurrency=self.max_concurrency,
             progress=True,
         )
@@ -488,7 +407,7 @@ class EvalsSampleFaithfulness(BaseModel):
                 [f"{LABELS} exists; pass --overwrite to replace it and its labels"]
             )
         settings = get_settings()
-        answerer = _answerer(settings)
+        answerer = wiring.answerer(settings)
         cases = faithfulness_cases(
             load_answer_cases(), load_cases(HANDWRITTEN, GENERATED)
         )
@@ -520,7 +439,7 @@ class EvalsCalibrate(BaseModel):
         settings = get_settings()
         result = await calibrate(
             load_labels(),
-            Judge(_anthropic(settings, settings.judge_model)),
+            Judge(wiring.anthropic_model(settings, settings.judge_model)),
             judge_model=settings.judge_model,
             labels_sha=labels_sha256(),
         )
@@ -547,12 +466,35 @@ class Ask(BaseModel):
     )
 
     async def cli_cmd(self) -> None:
-        answer = await _answerer(get_settings())(
+        answer = await wiring.answerer(get_settings())(
             Question(text=self.question, drug=self.drug)
         )
         print(answer.text)
         for n, c in enumerate(answer.citations, start=1):
             print(f"[{n}] {c.brand}: {c.section} (set {c.set_id} v{c.version})")
+
+
+class Serve(BaseModel):
+    """Run the HTTP API: POST /ask and GET /labels. No auth; each /ask costs money."""
+
+    host: str = Field(
+        default="127.0.0.1",
+        description="Address to listen on. Keep it local unless something in front adds auth.",
+    )
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    async def cli_cmd(self) -> None:
+        import uvicorn
+
+        from drug_rag.api import build_app
+
+        config = uvicorn.Config(
+            build_app(get_settings()),
+            host=self.host,
+            port=self.port,
+            log_config=None,  # keep structlog's handlers
+        )
+        await uvicorn.Server(config).serve()
 
 
 class Evals(BaseModel):
@@ -584,6 +526,7 @@ class DrugRag(BaseSettings):
     ingest: CliSubCommand[Ingest]
     search: CliSubCommand[Search]
     ask: CliSubCommand[Ask]
+    serve: CliSubCommand[Serve]
     evals: CliSubCommand[Evals]
 
     def cli_cmd(self) -> None:
@@ -600,7 +543,7 @@ def main(argv: list[str] | None = None) -> None:
         UnpinnedLabelsError,
         SetIdMismatchError,
         KeyError,
-        MissingApiKeyError,
+        wiring.MissingApiKeyError,
         UnknownDrugError,
         MissingLabelsError,
         LabelFileChangedError,

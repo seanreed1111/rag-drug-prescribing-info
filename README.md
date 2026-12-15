@@ -105,6 +105,23 @@ uv run drug-rag ask "What is the boxed warning for Eliquis?"   # needs both keys
 
 Question text isn't logged.
 
+## Running the API
+
+`drug-rag serve` runs an async FastAPI app (FastAPI 0.168.1, uvicorn 0.56.0) on `127.0.0.1:8000`:
+
+| Endpoint | What it does |
+|---|---|
+| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `citations`, `refused`. An unknown drug is a 422. |
+| `GET /labels` | The 50 labels by rank, with each one's pinned set ID and the version downloaded (null if none). |
+| `GET /health` | `{"ok": true, "answers": true}`; `answers` is false when a key is missing, and `/ask` then returns 503. |
+
+```bash
+uv run drug-rag serve                 # http://127.0.0.1:8000/docs for the OpenAPI page
+uv run drug-rag serve --port 8080
+```
+
+There is no authentication and every `/ask` makes paid Cohere and Anthropic calls, so the server listens only on this machine. Pass `--host 0.0.0.0` only behind something that adds auth and rate limits. Questions are capped at 2,000 characters and, like the CLI, stay out of logs and traces.
+
 ## Logs and tracing
 
 Logs are structured (structlog) and go to stderr; `DRUG_RAG_LOGS_ARE_JSON=true` writes JSON lines. Logfire 6.2.0 traces `ingest` (one span per label), `retrieve` (drug filter, candidates, chunk ids), `answer` (refused, citations), the model calls and DailyMed downloads.
