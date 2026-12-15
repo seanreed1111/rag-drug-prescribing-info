@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file.
 
 ### New
 
+- `drug-rag serve`: an async FastAPI app with `POST /ask`, `GET /labels` and `GET /health`, on 127.0.0.1 by default.
+- An empty key in `.env` (`DRUG_RAG_COHERE_API_KEY=`) now counts as unset instead of an empty key.
 - `drug-rag refresh` lists labels with a newer published version (or never downloaded); `--apply` downloads and re-embeds only those. Versions come from DailyMed, or openFDA with `DRUG_RAG_USES_OPENFDA_SOURCE=true`.
 
 - Logfire tracing for ingest, retrieval, answers, model calls and downloads, sent only when `DRUG_RAG_LOGFIRE_TOKEN` is set. Question text stays out of logs and traces unless `DRUG_RAG_LOGS_PROMPTS=true`.

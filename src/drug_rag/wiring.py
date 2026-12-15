@@ -1,0 +1,98 @@
+"""Builds the real clients from settings: Cohere, Chroma, the retrieval path and the answerer.
+
+The CLI and the API both get their dependencies here, so they search and answer the
+same way. Each function raises MissingApiKeyError when the key it needs isn't set.
+"""
+
+from __future__ import annotations
+
+import cohere
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
+
+from drug_rag.answer.answer import Answerer
+from drug_rag.index.drugs import DrugMatcher
+from drug_rag.index.embed import CohereEmbedder
+from drug_rag.index.rerank import CohereReranker
+from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
+from drug_rag.index.store import ChromaStore
+from drug_rag.settings import Settings
+from drug_rag.sources.catalog import load_catalog
+
+
+class MissingApiKeyError(RuntimeError):
+    """The command needs a key that isn't set."""
+
+
+def cohere_client(settings: Settings) -> cohere.AsyncClientV2:
+    if settings.cohere_api_key is None:
+        raise MissingApiKeyError(
+            "set DRUG_RAG_COHERE_API_KEY in .env (or use `drug-rag ingest --dry-run`)"
+        )
+    return cohere.AsyncClientV2(
+        api_key=settings.cohere_api_key.get_secret_value(),
+        timeout=settings.http_timeout_seconds,
+        max_retries=0,  # the embedder and reranker retry rate limits themselves
+    )
+
+
+def cohere_embedder(settings: Settings) -> CohereEmbedder:
+    return CohereEmbedder(
+        cohere_client(settings),
+        model=settings.embed_model,
+        batch_size=settings.embed_batch_size,
+    )
+
+
+def retriever(settings: Settings, *, k: int) -> RetrieveFn:
+    """The retrieval path every command uses: drug filter, vector search, rerank."""
+    embedder = cohere_embedder(settings)
+    store = chroma_store(settings)
+    drugs = DrugMatcher(load_catalog())
+    reranker = (
+        None
+        if settings.skips_rerank
+        else CohereReranker(cohere_client(settings), model=settings.rerank_model)
+    )
+
+    async def run(question: Question) -> RetrievalResult:
+        return await retrieve(
+            question,
+            embedder,
+            store,
+            k=k,
+            drugs=drugs,
+            reranker=reranker,
+            candidates=settings.rerank_candidates,
+        )
+
+    return run
+
+
+def answerer(settings: Settings) -> Answerer:
+    if settings.anthropic_api_key is None:
+        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
+    return Answerer(
+        retriever(settings, k=settings.answer_passages),
+        anthropic_model(settings, settings.answer_model),
+    )
+
+
+def anthropic_model(settings: Settings, model: str) -> AnthropicModel:
+    if settings.anthropic_api_key is None:
+        raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
+    return AnthropicModel(
+        model,
+        provider=AnthropicProvider(
+            api_key=settings.anthropic_api_key.get_secret_value()
+        ),
+    )
+
+
+def chroma_store(settings: Settings, *, rebuild: bool = False) -> ChromaStore:
+    return ChromaStore(
+        settings.chroma_dir,
+        collection_name=settings.collection_name,
+        embed_model=settings.embed_model,
+        rebuild=rebuild,
+    )

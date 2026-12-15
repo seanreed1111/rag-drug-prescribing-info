@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        env_ignore_empty=True,  # `DRUG_RAG_COHERE_API_KEY=` in .env means unset
     )
 
     data_dir: Path = Field(
