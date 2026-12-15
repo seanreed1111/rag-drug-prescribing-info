@@ -93,6 +93,7 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 
 - Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
 - Before it's returned, every answer is checked: each sentence cites a passage, each number and drug name in a sentence appears in what it cites, and a boxed warning that was found for the drug is cited. An answer that fails is asked for once more with the problems named, then refused. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` turns this off for debugging.
+- When even the best passage is a weak match (its rerank score is below `DRUG_RAG_MIN_RERANK_SCORE`), it refuses without calling Claude. The default of 0 never does this; `drug-rag evals floor` suggests a value from the eval questions.
 - It refuses when the passages don't answer the question, when the drug isn't one of the 50, and when the question asks for advice about someone's own care.
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."

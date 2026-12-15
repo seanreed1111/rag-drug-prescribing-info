@@ -5,7 +5,8 @@ The reply starts with ``STATUS: answer`` or ``STATUS: refuse``; the rest is spli
 sentences, and each sentence carries the paragraphs the model cited for it. A quote
 is always the cited paragraphs of a chunk that was retrieved, taken from what we
 sent, so it can't be invented. Personal-advice questions, questions the passages
-don't answer and replies with no citation are refused. Every answer then goes
+don't answer and replies with no citation are refused, and so are questions whose
+best passage reranks below the floor, without asking the model. Every answer goes
 through checks.py; one that fails is retried once with the problems spelled out,
 then refused.
 """
@@ -34,6 +35,9 @@ NO_PASSAGES = "I couldn't find this in the 50 drug labels I have."
 NO_ANSWER = "The label passages I found don't clearly answer this."
 UNSUPPORTED = (
     "I couldn't write an answer that the label passages I found fully support."
+)
+WEAK_MATCH = (
+    "The label passages I found don't match this question closely enough to answer it."
 )
 DAILYMED_LABEL_URL = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid={set_id}"
 
@@ -120,6 +124,9 @@ class Answered:
     """What the returned answer fails; empty unless checks are skipped."""
     first_try: list[checks.Problem] = field(default_factory=list)
     """What the first answer failed; a retry happened when this isn't empty."""
+    top_rerank_score: float | None = None
+    abstained: bool = False
+    """Refused because the best passage reranked below the floor; the model wasn't asked."""
 
     @property
     def cited_passages(self) -> dict[str, str]:
@@ -248,6 +255,12 @@ def build_answer(
     return answer, cited
 
 
+def top_rerank_score(hits: list[RetrievedChunk]) -> float | None:
+    """The best rerank score, or None when the hits weren't reranked."""
+    scores = [h.rerank_score for h in hits if h.rerank_score is not None]
+    return max(scores, default=None)
+
+
 def _kinds(problems: list[checks.Problem]) -> list[str]:
     return [str(p.kind) for p in problems]
 
@@ -256,7 +269,9 @@ class Answerer:
     """Retrieve, ask for an answer cited sentence by sentence, then check it.
 
     An answer that fails the checks is asked for once more with the problems named,
-    and refused if it fails again. ``skips_checks`` returns it as it is instead.
+    and refused if it fails again. ``skips_checks`` returns it as it is instead. When
+    the best hit's rerank score is below ``min_rerank_score`` the question is refused
+    without asking the model; hits without rerank scores are never refused this way.
     """
 
     def __init__(
@@ -266,11 +281,13 @@ class Answerer:
         *,
         drugs: DrugMatcher,
         skips_checks: bool = False,
+        min_rerank_score: float = 0.0,
     ) -> None:
         self._retrieve = retriever
         self._model = model
         self._drugs = drugs
         self._skips_checks = skips_checks
+        self._min_rerank_score = min_rerank_score
 
     async def __call__(self, question: Question) -> Answer:
         with logfire.span("answer", **question_attrs(question.text)) as span:
@@ -283,12 +300,16 @@ class Answerer:
                     "retried": bool(answered.first_try),
                     "first_try_problems": _kinds(answered.first_try),
                     "problems": _kinds(answered.problems),
+                    "abstained": answered.abstained,
+                    "top_rerank_score": answered.top_rerank_score,
                 }
             )
         set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
         set_eval_attribute("cited_passages", answered.cited_passages)
         set_eval_attribute("first_try_problems", _kinds(answered.first_try))
         set_eval_attribute("answer_problems", _kinds(answered.problems))
+        set_eval_attribute("abstained", answered.abstained)
+        set_eval_attribute("top_rerank_score", answered.top_rerank_score)
         return answered.answer
 
     async def _ask(
@@ -312,14 +333,23 @@ class Answerer:
         hits = (await self._retrieve(question)).hits
         if not hits:
             return Answered(answer=_refusal(NO_PASSAGES), retrieved=[], cited=[])
+        top = top_rerank_score(hits)
+        if top is not None and top < self._min_rerank_score:
+            return Answered(
+                _refusal(WEAK_MATCH), hits, [], top_rerank_score=top, abstained=True
+            )
         sources = [source_of(h) for h in hits]
         answer, cited, problems = await self._ask(question, hits, sources)
         if not problems or self._skips_checks:
-            return Answered(answer, hits, cited, problems=problems, first_try=problems)
+            return Answered(
+                answer, hits, cited, problems, first_try=problems, top_rerank_score=top
+            )
         first_try = problems
         answer, cited, problems = await self._ask(
             question, hits, sources, checks.feedback(problems, answer)
         )
         if problems:
             answer, cited, problems = _refusal(UNSUPPORTED), [], []
-        return Answered(answer, hits, cited, problems=problems, first_try=first_try)
+        return Answered(
+            answer, hits, cited, problems, first_try=first_try, top_rerank_score=top
+        )

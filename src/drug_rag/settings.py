@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,6 +72,12 @@ class Settings(BaseSettings):
         default=False,
         description="Keep vector-search order and skip the paid rerank call.",
     )
+    min_rerank_score: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Refuse without asking the answer model when the best rerank score is below this. 0 never refuses; `drug-rag evals floor` suggests a value.",
+    )
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         description="Anthropic key for answers. Locally in .env; in CI only from the evals environment.",
@@ -102,6 +108,15 @@ class Settings(BaseSettings):
         default=False,
         description="Write logs as JSON lines instead of console output.",
     )
+
+    @model_validator(mode="after")
+    def _floor_needs_rerank(self) -> Settings:
+        if self.min_rerank_score > 0 and self.skips_rerank:
+            raise ValueError(
+                "DRUG_RAG_MIN_RERANK_SCORE needs rerank scores; "
+                "it can't be above 0 while DRUG_RAG_SKIPS_RERANK=true"
+            )
+        return self
 
     @property
     def spl_dir(self) -> Path:
