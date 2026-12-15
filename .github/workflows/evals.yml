@@ -1,0 +1,72 @@
+# Retrieval and safety evals against a real Cohere-embedded index.
+# Runs on pushes to master, nightly and by hand. Never on pull_request or pull_request_target, so fork
+# PRs never see the key. The key lives in the `evals` GitHub Environment as DRUG_RAG_COHERE_API_KEY.
+# Until that secret exists and data/manifest.json is committed, every step after checkout is skipped
+# and nothing is spent. The Chroma index is cached by manifest and model, so a run only pays to
+# embed labels that changed, plus one query embedding per case.
+name: evals
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    environment: evals
+    env:
+      HAS_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Skip notice
+        if: env.HAS_KEY != 'true' || hashFiles('data/manifest.json') == ''
+        run: echo "::notice::Evals skipped. They need data/manifest.json committed and DRUG_RAG_COHERE_API_KEY in the evals environment."
+      - name: Install uv
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          enable-cache: false
+      - name: Sync locked dependencies
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        run: uv sync --locked --all-packages
+      - name: Restore the index
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: chroma_db
+          key: chroma-${{ hashFiles('data/manifest.json', 'src/drug_rag/parse/**', 'uv.lock') }}
+          restore-keys: chroma-
+      - name: Download pinned labels
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        run: uv run drug-rag download
+      - name: Offline dataset check
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        run: uv run drug-rag evals check
+      - name: Build the index
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        env:
+          DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
+        run: uv run drug-rag ingest
+      - name: Safety suite
+        if: env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        env:
+          DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
+        run: uv run drug-rag evals run --suite safety
+      - name: Retrieval suite
+        if: (success() || failure()) && env.HAS_KEY == 'true' && hashFiles('data/manifest.json') != ''
+        env:
+          DRUG_RAG_COHERE_API_KEY: ${{ secrets.DRUG_RAG_COHERE_API_KEY }}
+        run: uv run drug-rag evals run --suite retrieval

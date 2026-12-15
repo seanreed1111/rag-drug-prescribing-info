@@ -10,6 +10,7 @@ dependencies = [
     "cohere>=7.3.2",
     "httpx2>=2.18.1",
     "pydantic>=2.14.4",
+    "pydantic-evals>=2.81.0",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
     "tenacity>=9.2.1",

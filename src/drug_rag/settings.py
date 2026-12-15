@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = Field(default=60.0, gt=0)
     cohere_api_key: SecretStr | None = Field(
         default=None,
-        description="Cohere key for embeddings. Keep it in .env, never in the shell or CI env.",
+        description="Cohere key for embeddings. Locally in .env; in CI only the evals workflow gets it, per step, from the evals environment.",
     )
     embed_model: str = Field(
         default="embed-v5.0-pro", description="Cohere embedding model."
