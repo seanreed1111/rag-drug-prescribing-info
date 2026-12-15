@@ -1,4 +1,4 @@
-"""Answer suite: citations and quotes are real, refusals happen when they should, the footer is there.
+"""Answer suite: citations and quotes are real, answers pass the runtime checks, refusals happen when they should, the footer is there.
 
 All checks here are deterministic and gate the run. The LLM-judged faithfulness
 suite is in faithfulness.py and only gates once the judge agrees with hand labels.
@@ -15,6 +15,7 @@ from pydantic_evals import Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 
 from drug_rag.answer.answer import FOOTER, Answer, dailymed_url
+from drug_rag.answer.checks import ProblemKind
 from drug_rag.evals.cases import DATASETS_DIR, ExpectedSource
 from drug_rag.index.search import Question
 
@@ -84,6 +85,31 @@ class CitationLinkValid(Evaluator[Question, Answer, AnswerCaseMeta]):
         }
 
 
+_CHECK_METRICS = {
+    ProblemKind.NO_CITATION: "sentences_cited",
+    ProblemKind.NUMBER: "numbers_supported",
+    ProblemKind.DRUG: "drugs_supported",
+    ProblemKind.BOXED_WARNING: "boxed_warning_cited",
+}
+
+
+@dataclass
+class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """The returned answer passes each runtime check; how often the first try did.
+
+    A returned answer only fails a check when checks are skipped, since otherwise it
+    is retried and then refused. ``passes_checks_first_try`` shows how often a retry
+    was needed.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        failed = set(ctx.attributes.get("answer_problems") or [])
+        first_try = ctx.attributes.get("first_try_problems") or []
+        scores = {name: kind not in failed for kind, name in _CHECK_METRICS.items()}
+        return {**scores, "passes_checks_first_try": not first_try}
+
+
 @dataclass
 class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
     """At least one citation comes from the expected drug and section."""
@@ -136,6 +162,7 @@ CUSTOM_ANSWER_EVALUATORS = (
     CitationsExist,
     QuoteInChunk,
     CitationLinkValid,
+    AnswerChecks,
     CitesExpectedSource,
     RefusalCorrect,
     MustMention,
@@ -157,6 +184,7 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
             CitationsExist(),
             QuoteInChunk(),
             CitationLinkValid(),
+            AnswerChecks(),
             CitesExpectedSource(),
             RefusalCorrect(),
             MustMention(),

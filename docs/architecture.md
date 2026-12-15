@@ -85,11 +85,13 @@ sequenceDiagram
     A->>A: parse_reply: sentences + spans<br/>build_answer: quotes from what was sent
 ```
 
-- `src/drug_rag/answer/answer.py::125` (`source_of`) turns each retrieved chunk into a search result: the chunk ID as `source`, its header path as `title`, and one text block per paragraph (the blank-line boundaries the chunker already uses). A text block is the smallest unit Claude can cite.
+- `src/drug_rag/answer/answer.py::136` (`source_of`) turns each retrieved chunk into a search result: the chunk ID as `source`, its header path as `title`, and one text block per paragraph (the blank-line boundaries the chunker already uses). A text block is the smallest unit Claude can cite.
 - `src/drug_rag/answer/citing.py::116` (`AnthropicCitingModel`) calls the Messages API through the anthropic SDK, not pydantic-ai: citations can't run with structured output, and pydantic-ai doesn't pass search-result citations through. It sends the server-side refusal fallback (`fallbacks: "default"`), and a reply that still ends in a refusal or hits `max_tokens` counts as declined. `src/drug_rag/answer/citing.py::98` (`reply_from_content`) keeps only citations whose index, source ID and block range point inside what was sent. `CitingModel` is the Protocol; tests use a scripted fake (`tests/fakes.py`).
-- The reply is plain text that starts with `STATUS: answer` or `STATUS: refuse`. `src/drug_rag/answer/answer.py::178` (`parse_reply`) splits the rest into sentences and gives each sentence the spans of every reply part that overlaps it.
-- `src/drug_rag/answer/answer.py::209` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::65`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
+- The reply is plain text that starts with `STATUS: answer` or `STATUS: refuse`. `src/drug_rag/answer/answer.py::189` (`parse_reply`) splits the rest into sentences and gives each sentence the spans of every reply part that overlaps it.
+- `src/drug_rag/answer/answer.py::220` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::72`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
 - An answer is refused when the model refuses or declines, the STATUS line is missing, or no sentence has a valid citation. Personal-advice questions are refused.
+- `src/drug_rag/answer/checks.py::105` (`check_answer`) then checks the answer against what it cites: every sentence cites a passage; every number in a sentence appears in its cited quotes or section titles; every drug it names is named there or is the cited label's own drug; and when a boxed warning (the section or its Highlights excerpt) was retrieved for a drug the answer cites, the answer cites it. Numbers are compared without thousands separators, so "1,000" matches "1000".
+- `src/drug_rag/answer/answer.py::255` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
 - `Answer` holds `text` (the whole answer plus footer), `sentences` (each a `CitedSentence` with its citations) and `citations` (each once). Every answer ends with the not-medical-advice footer.
 
 ## 6. Entry points: CLI and API
@@ -106,7 +108,7 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 | Suite | Checks | Runs |
 |---|---|---|
 | retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
-| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
+| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
 | faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
 
 ### Calibrating the faithfulness judge

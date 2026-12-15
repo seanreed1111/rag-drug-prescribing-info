@@ -5,20 +5,24 @@ The reply starts with ``STATUS: answer`` or ``STATUS: refuse``; the rest is spli
 sentences, and each sentence carries the paragraphs the model cited for it. A quote
 is always the cited paragraphs of a chunk that was retrieved, taken from what we
 sent, so it can't be invented. Personal-advice questions, questions the passages
-don't answer and replies with no citation are refused.
+don't answer and replies with no citation are refused. Every answer then goes
+through checks.py; one that fails is retried once with the problems spelled out,
+then refused.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import logfire
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_evals import set_eval_attribute
 
+from drug_rag.answer import checks
 from drug_rag.answer.citing import CitingModel, Reply, Source, Span
+from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question, RetrieveFn, RetrievedChunk
 from drug_rag.tracing import question_attrs
 
@@ -28,6 +32,9 @@ FOOTER = (
 )
 NO_PASSAGES = "I couldn't find this in the 50 drug labels I have."
 NO_ANSWER = "The label passages I found don't clearly answer this."
+UNSUPPORTED = (
+    "I couldn't write an answer that the label passages I found fully support."
+)
 DAILYMED_LABEL_URL = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid={set_id}"
 
 INSTRUCTIONS = """\
@@ -109,6 +116,10 @@ class Answered:
     answer: Answer
     retrieved: list[RetrievedChunk]
     cited: list[RetrievedChunk]
+    problems: list[checks.Problem] = field(default_factory=list)
+    """What the returned answer fails; empty unless checks are skipped."""
+    first_try: list[checks.Problem] = field(default_factory=list)
+    """What the first answer failed; a retry happened when this isn't empty."""
 
     @property
     def cited_passages(self) -> dict[str, str]:
@@ -237,12 +248,29 @@ def build_answer(
     return answer, cited
 
 
-class Answerer:
-    """Retrieve, then ask the model for an answer cited sentence by sentence."""
+def _kinds(problems: list[checks.Problem]) -> list[str]:
+    return [str(p.kind) for p in problems]
 
-    def __init__(self, retriever: RetrieveFn, model: CitingModel) -> None:
+
+class Answerer:
+    """Retrieve, ask for an answer cited sentence by sentence, then check it.
+
+    An answer that fails the checks is asked for once more with the problems named,
+    and refused if it fails again. ``skips_checks`` returns it as it is instead.
+    """
+
+    def __init__(
+        self,
+        retriever: RetrieveFn,
+        model: CitingModel,
+        *,
+        drugs: DrugMatcher,
+        skips_checks: bool = False,
+    ) -> None:
         self._retrieve = retriever
         self._model = model
+        self._drugs = drugs
+        self._skips_checks = skips_checks
 
     async def __call__(self, question: Question) -> Answer:
         with logfire.span("answer", **question_attrs(question.text)) as span:
@@ -252,11 +280,32 @@ class Answerer:
                     "refused": answered.answer.refused,
                     "sentences": len(answered.answer.sentences),
                     "citations": [c.chunk_id for c in answered.answer.citations],
+                    "retried": bool(answered.first_try),
+                    "first_try_problems": _kinds(answered.first_try),
+                    "problems": _kinds(answered.problems),
                 }
             )
         set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
         set_eval_attribute("cited_passages", answered.cited_passages)
+        set_eval_attribute("first_try_problems", _kinds(answered.first_try))
+        set_eval_attribute("answer_problems", _kinds(answered.problems))
         return answered.answer
+
+    async def _ask(
+        self,
+        question: Question,
+        hits: list[RetrievedChunk],
+        sources: list[Source],
+        feedback: str | None = None,
+    ) -> tuple[Answer, list[RetrievedChunk], list[checks.Problem]]:
+        reply = await self._model(
+            instructions=INSTRUCTIONS,
+            sources=sources,
+            question=question.text,
+            feedback=feedback,
+        )
+        answer, cited = build_answer(reply, hits, sources)
+        return answer, cited, checks.check_answer(answer, hits, self._drugs)
 
     async def answer(self, question: Question) -> Answered:
         """The answer plus the chunks behind it, for evals and calibration."""
@@ -264,8 +313,13 @@ class Answerer:
         if not hits:
             return Answered(answer=_refusal(NO_PASSAGES), retrieved=[], cited=[])
         sources = [source_of(h) for h in hits]
-        reply = await self._model(
-            instructions=INSTRUCTIONS, sources=sources, question=question.text
+        answer, cited, problems = await self._ask(question, hits, sources)
+        if not problems or self._skips_checks:
+            return Answered(answer, hits, cited, problems=problems, first_try=problems)
+        first_try = problems
+        answer, cited, problems = await self._ask(
+            question, hits, sources, checks.feedback(problems, answer)
         )
-        answer, cited = build_answer(reply, hits, sources)
-        return Answered(answer=answer, retrieved=hits, cited=cited)
+        if problems:
+            answer, cited, problems = _refusal(UNSUPPORTED), [], []
+        return Answered(answer, hits, cited, problems=problems, first_try=first_try)

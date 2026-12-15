@@ -84,7 +84,9 @@ async def test_faithfulness_suite_judges_answers_and_skips_refusals(
             return answer(("Examplol is a tablet. ", Span(0, 0, 1)), INVENTED)
         return answer(("Examplol is a tablet.", Span(0, 0, 1)))
 
-    answerer = await make_answerer(settings, examplol_xml, ScriptedModel(model))
+    answerer = await make_answerer(
+        settings, examplol_xml, ScriptedModel(model), skips_checks=True
+    )
     meta = AnswerCaseMeta(should_refuse=False)
     cases: list[Case[Question, Answer, AnswerCaseMeta]] = [
         Case(
