@@ -15,17 +15,26 @@ evals measure the real retrieval path:
 3. Embed every search text in one call, then vector search for ``candidates``
    chunks per search, inside its labels and sections. A section filter that finds
    nothing is dropped and the search runs again.
-4. Rerank each search's candidates against its own text. With one search, keep the
-   top ``k``. With several, take the best of each in turn up to ``k`` (so every drug
-   keeps a share), then rerank those against the question itself for the final
-   order. Without a reranker, the closest chunks are kept by distance.
+4. Rerank each search's candidates against its own text.
+5. A search is weak when it found nothing or its best rerank score is under
+   ``min_rerank_score``. Every weak search is retried once, in one retry pass per
+   request, with a changed strategy: ``retry_candidates`` candidates instead of
+   ``candidates``, and its section filter dropped if it had one. The query vector
+   is reused, so a retry costs one rerank and no embed. A search still weak after
+   that is dropped, and its drug is listed in ``not_found``. When every search is
+   dropped, nothing is returned and ``abstained`` says why.
+6. With one search left, keep its top ``k``. With several, take the best of each in
+   turn up to ``k`` (so every drug keeps a share), then rerank those against the
+   question itself for the final order. Without a reranker, the closest chunks are
+   kept by distance.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Literal
 
 import logfire
 import structlog
@@ -106,6 +115,40 @@ class RetrievalResult(BaseModel):
         default_factory=list,
         description="Drugs the question names that aren't indexed. With no indexed drug named, nothing is searched.",
     )
+    search_scores: list[float | None] = Field(
+        default_factory=list,
+        description="Each search's best rerank score on the first pass, before any retry; what the floor is calibrated on.",
+    )
+    retries: list[RetryRecord] = Field(
+        default_factory=list,
+        description="The retry ledger: each search retried and how it went.",
+    )
+    abstained: bool = Field(
+        default=False,
+        description="Every search was weak even after its retry, so nothing is returned.",
+    )
+    not_found: list[str] = Field(
+        default_factory=list,
+        description="Brands whose search was weak even after its retry; the answer says so for each.",
+    )
+    must_cite: list[str] = Field(
+        default_factory=list,
+        description="Slugs that each need a citation in the answer: the drugs of a multi-drug question that were found.",
+    )
+
+
+class RetryRecord(BaseModel):
+    """One weak search and its retry, for the trace and the evals."""
+
+    model_config = ConfigDict(frozen=True)
+
+    slugs: list[str]
+    reason: Literal["weak", "no passages"]
+    first_score: float | None
+    retry_score: float | None
+    candidates: int
+    dropped_section_filter: bool
+    rescued: bool
 
 
 @dataclass(frozen=True)
@@ -113,6 +156,16 @@ class _Run:
     hits: list[RetrievedChunk]
     sections: SectionFilter | None
     candidates: int
+
+    @property
+    def best(self) -> float | None:
+        return max(
+            (h.rerank_score for h in self.hits if h.rerank_score is not None),
+            default=None,
+        )
+
+    def weak(self, floor: float) -> bool:
+        return not self.hits or (self.best is not None and self.best < floor)
 
 
 @dataclass(frozen=True)
@@ -246,7 +299,10 @@ async def retrieve(
     planner: Planner | None = None,
     reranker: Reranker | None = None,
     candidates: int = 30,
+    min_rerank_score: float = 0.0,
+    retry_candidates: int | None = None,
 ) -> RetrievalResult:
+    """``retry_candidates=None`` turns the retry off; weak searches are still dropped."""
     with logfire.span("retrieve", k=k, **question_attrs(question.text)) as span:
         analysis = (
             analyzer.analyze(
@@ -293,12 +349,73 @@ async def retrieve(
                 for search, vector in zip(plan.searches, vectors, strict=True)
             )
         )
-        if len(runs) == 1:
-            hits = runs[0].hits
+        runs = list(runs)
+        search_scores = [r.best for r in runs]
+        retries: list[RetryRecord] = []
+        weak = [i for i, r in enumerate(runs) if r.weak(min_rerank_score)]
+        if weak and retry_candidates is not None:
+            widened = max(k, retry_candidates)
+            again = await asyncio.gather(
+                *(
+                    _search(
+                        replace(plan.searches[i], sections=None),
+                        vectors[i],
+                        store,
+                        reranker,
+                        k=k,
+                        pool=widened,
+                    )
+                    for i in weak
+                )
+            )
+            for i, retried in zip(weak, again, strict=True):
+                first = runs[i]
+                retries.append(
+                    RetryRecord(
+                        slugs=list(plan.searches[i].slugs),
+                        reason="weak" if first.hits else "no passages",
+                        first_score=first.best,
+                        retry_score=retried.best,
+                        candidates=widened,
+                        dropped_section_filter=first.sections is not None,
+                        rescued=not retried.weak(min_rerank_score),
+                    )
+                )
+                if retried.hits and (
+                    first.best is None or (retried.best or 0.0) >= first.best
+                ):
+                    runs[i] = retried
+        kept = [r for r in runs if not r.weak(min_rerank_score)]
+        dropped = [i for i, r in enumerate(runs) if r.weak(min_rerank_score)]
+        abstained = not kept and any(r.hits for r in runs)
+        not_found = (
+            [
+                analyzer.brand(plan.searches[i].slugs[0])
+                for i in dropped
+                if len(plan.searches[i].slugs) == 1
+            ]
+            if kept and analyzer is not None
+            else []
+        )
+        if not kept:
+            hits = []
+        elif len(kept) == 1:
+            hits = kept[0].hits
         else:
-            merged = merge_with_quota([r.hits for r in runs], k)
+            merged = merge_with_quota([r.hits for r in kept], k)
             hits = await _final_order(merged, analysis.search_text, reranker)
-        section_filter = _section_filter(runs)
+        must_cite = (
+            sorted(
+                {
+                    plan.searches[i].slugs[0]
+                    for i, r in enumerate(runs)
+                    if not r.weak(min_rerank_score) and len(plan.searches[i].slugs) == 1
+                }
+            )
+            if len(kept) > 1
+            else []
+        )
+        section_filter = _section_filter(kept or runs)
         span.set_attributes(
             common
             | {
@@ -308,6 +425,12 @@ async def retrieve(
                 "drug_classes": list(analysis.classes),
                 "candidates": sum(r.candidates for r in runs),
                 "reranked": reranker is not None,
+                "search_scores": [s for s in search_scores if s is not None],
+                "retries": len(retries),
+                "retry_reasons": [r.reason for r in retries],
+                "retries_rescued": sum(r.rescued for r in retries),
+                "abstained": abstained,
+                "not_found": len(not_found),
                 "chunk_ids": [h.id for h in hits],
             }
         )
@@ -320,4 +443,9 @@ async def retrieve(
         planned=plan.planned,
         plan_problems=list(plan.problems),
         unindexed=list(plan.unindexed),
+        search_scores=search_scores,
+        retries=retries,
+        abstained=abstained,
+        not_found=not_found,
+        must_cite=must_cite,
     )

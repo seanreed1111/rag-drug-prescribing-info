@@ -76,7 +76,12 @@ def cite_boxed_warning(sources: Sequence[Source], question: str) -> Reply:
 
 
 async def make_retriever(
-    settings: Settings, xml: bytes, *, reranker: Reranker | None = None
+    settings: Settings,
+    xml: bytes,
+    *,
+    reranker: Reranker | None = None,
+    min_rerank_score: float = 0.0,
+    retry_candidates: int | None = None,
 ) -> RetrieveFn:
     """The Examplol label indexed with hashing embeddings, top 4 hits."""
     manifest = _write_label(settings.data_dir, xml)
@@ -85,7 +90,15 @@ async def make_retriever(
     await ingest(_catalog("examplol"), manifest, settings, embedder, store)
 
     async def retriever(question: Question) -> RetrievalResult:
-        return await retrieve(question, embedder, store, k=4, reranker=reranker)
+        return await retrieve(
+            question,
+            embedder,
+            store,
+            k=4,
+            reranker=reranker,
+            min_rerank_score=min_rerank_score,
+            retry_candidates=retry_candidates,
+        )
 
     return retriever
 
@@ -97,14 +110,22 @@ async def make_answerer(
     *,
     skips_checks: bool = False,
     min_rerank_score: float = 0.0,
+    retry_candidates: int | None = None,
     reranker: Reranker | None = None,
+    deadline_seconds: float | None = None,
 ) -> Answerer:
     return Answerer(
-        await make_retriever(settings, xml, reranker=reranker),
+        await make_retriever(
+            settings,
+            xml,
+            reranker=reranker,
+            min_rerank_score=min_rerank_score,
+            retry_candidates=retry_candidates,
+        ),
         model,
         drugs=DrugMatcher(_catalog("examplol")),
         skips_checks=skips_checks,
-        min_rerank_score=min_rerank_score,
+        deadline_seconds=deadline_seconds,
     )
 
 

@@ -27,6 +27,7 @@ sentences_cited = 1.0       # every returned sentence cites a passage
 numbers_supported = 1.0     # every number is in the passages its sentence cites
 drugs_supported = 1.0       # every drug named is in its cited passages or is the cited label's drug
 boxed_warning_cited = 1.0   # a retrieved boxed warning for a cited drug is cited
+drugs_covered = 1.0         # a multi-drug answer cites every drug whose label was found
 passes_checks_first_try = 0.0 # share needing no retry; set to the first baseline
 no_false_abstain = 0.98     # the rerank floor refuses at most 2% of answerable questions
 has_footer = 1.0            # the not-medical-advice line is always there

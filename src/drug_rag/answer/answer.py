@@ -6,13 +6,16 @@ sentences, and each sentence carries the paragraphs the model cited for it. A qu
 is always the cited paragraphs of a chunk that was retrieved, taken from what we
 sent, so it can't be invented. Personal-advice questions, questions the passages
 don't answer and replies with no citation are refused, and so are questions whose
-best passage reranks below the floor, without asking the model. Every answer goes
+every search reranked below the floor (retrieval says so), without asking the model.
+A multi-drug answer must cite every drug that was found, and gets a code-written
+"couldn't find" line for each drug whose search came back weak. Every answer goes
 through checks.py; one that fails is retried once with the problems spelled out,
-then refused.
+then refused. The whole request, retries included, runs under a deadline.
 """
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import re
 from dataclasses import dataclass, field
@@ -42,6 +45,8 @@ UNSUPPORTED = (
 WEAK_MATCH = (
     "The label passages I found don't match this question closely enough to answer it."
 )
+TIMED_OUT = "I couldn't finish answering this in time. Please try again."
+NOT_FOUND_LINE = "I couldn't find this in the {brand} label."
 DAILYMED_LABEL_URL = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid={set_id}"
 
 INSTRUCTIONS = """\
@@ -121,6 +126,10 @@ class Answer(BaseModel):
         default_factory=list,
         description="Drug names a misspelling in the question was corrected to.",
     )
+    not_found: list[str] = Field(
+        default_factory=list,
+        description="Brands the question named whose label had no close match; the text says so for each.",
+    )
 
 
 type AskResult = Annotated[Answer | Clarification, Field(discriminator="kind")]
@@ -138,7 +147,11 @@ class Answered:
     """What the first answer failed; a retry happened when this isn't empty."""
     top_rerank_score: float | None = None
     abstained: bool = False
-    """Refused because the best passage reranked below the floor; the model wasn't asked."""
+    """Refused because every search reranked below the floor; the model wasn't asked."""
+    timed_out: bool = False
+    """Refused because the request deadline passed."""
+    retrieval_retried: bool = False
+    """Retrieval retried at least one weak search."""
     clarification: Clarification | None = None
     """Asked back instead of answering; ``answer`` is then a placeholder refusal."""
 
@@ -238,6 +251,20 @@ def _inside(span: Span, sources: list[Source]) -> bool:
     return 0 <= span.start < span.end <= len(sources[span.source].blocks)
 
 
+def with_not_found(answer: Answer, brands: list[str]) -> Answer:
+    """The answer with a line for each brand whose label had no close match.
+
+    The lines are written here, not by the model, and go before the footer.
+    """
+    if answer.refused or not brands:
+        return answer
+    body = answer.text.removesuffix(f"\n\n{FOOTER}")
+    lines = " ".join(NOT_FOUND_LINE.format(brand=b) for b in brands)
+    return answer.model_copy(
+        update={"text": f"{body}\n\n{lines}\n\n{FOOTER}", "not_found": brands}
+    )
+
+
 def _refusal(text: str) -> Answer:
     return Answer(text=f"{text}\n\n{FOOTER}", sentences=[], citations=[], refused=True)
 
@@ -298,10 +325,10 @@ class Answerer:
 
     An answer that fails the checks is asked for once more with the problems named,
     and refused if it fails again. ``skips_checks`` returns it as it is instead. When
-    the best hit's rerank score is below ``min_rerank_score`` the question is refused
-    without asking the model; hits without rerank scores are never refused this way.
-    When retrieval asks a clarifying question instead of searching, that question is
-    returned and the model isn't asked either.
+    retrieval abstained (every search below the floor after its retry) the question
+    is refused without asking the model. When retrieval asks a clarifying question
+    instead of searching, that question is returned and the model isn't asked
+    either. A request still running after ``deadline_seconds`` is refused.
     """
 
     def __init__(
@@ -311,13 +338,13 @@ class Answerer:
         *,
         drugs: DrugMatcher,
         skips_checks: bool = False,
-        min_rerank_score: float = 0.0,
+        deadline_seconds: float | None = None,
     ) -> None:
         self._retrieve = retriever
         self._model = model
         self._drugs = drugs
         self._skips_checks = skips_checks
-        self._min_rerank_score = min_rerank_score
+        self._deadline_seconds = deadline_seconds
 
     async def __call__(self, question: Question) -> Answer | Clarification:
         with logfire.span("answer", **question_attrs(question.text)) as span:
@@ -333,6 +360,8 @@ class Answerer:
                     "problems": _kinds(answered.problems),
                     "abstained": answered.abstained,
                     "top_rerank_score": answered.top_rerank_score,
+                    "timed_out": answered.timed_out,
+                    "not_found": len(answered.answer.not_found),
                 }
             )
         set_eval_attribute("retrieved_ids", [h.id for h in answered.retrieved])
@@ -341,6 +370,7 @@ class Answerer:
         set_eval_attribute("answer_problems", _kinds(answered.problems))
         set_eval_attribute("abstained", answered.abstained)
         set_eval_attribute("top_rerank_score", answered.top_rerank_score)
+        set_eval_attribute("retrieval_retried", answered.retrieval_retried)
         return answered.result
 
     async def _ask(
@@ -349,6 +379,7 @@ class Answerer:
         hits: list[RetrievedChunk],
         sources: list[Source],
         searched_for: list[str],
+        must_cite: list[str],
         feedback: str | None = None,
     ) -> tuple[Answer, list[RetrievedChunk], list[checks.Problem]]:
         reply = await self._model(
@@ -360,10 +391,21 @@ class Answerer:
         answer, cited = build_answer(reply, hits, sources)
         if searched_for:
             answer = answer.model_copy(update={"searched_for": searched_for})
-        return answer, cited, checks.check_answer(answer, hits, self._drugs)
+        return (
+            answer,
+            cited,
+            checks.check_answer(answer, hits, self._drugs, must_cite=must_cite),
+        )
 
     async def answer(self, question: Question) -> Answered:
         """The answer plus the chunks behind it, for evals and calibration."""
+        try:
+            async with asyncio.timeout(self._deadline_seconds):
+                return await self._answer(question)
+        except TimeoutError:
+            return Answered(_refusal(TIMED_OUT), [], [], timed_out=True)
+
+    async def _answer(self, question: Question) -> Answered:
         result = await self._retrieve(question)
         if result.clarification is not None:
             return Answered(
@@ -372,27 +414,53 @@ class Answerer:
                 cited=[],
                 clarification=result.clarification,
             )
-        hits, searched_for = result.hits, result.searched_for
+        retried = bool(result.retries)
+        if result.abstained:
+            scores = [s for s in result.search_scores if s is not None]
+            return Answered(
+                _refusal(WEAK_MATCH),
+                [],
+                [],
+                top_rerank_score=max(scores, default=None),
+                abstained=True,
+                retrieval_retried=retried,
+            )
+        hits, searched_for, must_cite = (
+            result.hits,
+            result.searched_for,
+            result.must_cite,
+        )
         if not hits:
             reason = UNINDEXED if result.unindexed else NO_PASSAGES
-            return Answered(answer=_refusal(reason), retrieved=[], cited=[])
+            return Answered(
+                answer=_refusal(reason),
+                retrieved=[],
+                cited=[],
+                retrieval_retried=retried,
+            )
         top = top_rerank_score(hits)
-        if top is not None and top < self._min_rerank_score:
-            return Answered(
-                _refusal(WEAK_MATCH), hits, [], top_rerank_score=top, abstained=True
-            )
         sources = [source_of(h) for h in hits]
-        answer, cited, problems = await self._ask(question, hits, sources, searched_for)
-        if not problems or self._skips_checks:
-            return Answered(
-                answer, hits, cited, problems, first_try=problems, top_rerank_score=top
-            )
-        first_try = problems
         answer, cited, problems = await self._ask(
-            question, hits, sources, searched_for, checks.feedback(problems, answer)
+            question, hits, sources, searched_for, must_cite
         )
-        if problems:
-            answer, cited, problems = _refusal(UNSUPPORTED), [], []
+        first_try = problems
+        if problems and not self._skips_checks:
+            answer, cited, problems = await self._ask(
+                question,
+                hits,
+                sources,
+                searched_for,
+                must_cite,
+                checks.feedback(problems, answer),
+            )
+            if problems:
+                answer, cited, problems = _refusal(UNSUPPORTED), [], []
         return Answered(
-            answer, hits, cited, problems, first_try=first_try, top_rerank_score=top
+            with_not_found(answer, result.not_found),
+            hits,
+            cited,
+            problems,
+            first_try=first_try,
+            top_rerank_score=top,
+            retrieval_retried=retried,
         )

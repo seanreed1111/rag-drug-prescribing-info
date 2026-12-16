@@ -66,7 +66,7 @@ flowchart LR
 3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table. [More](docs/architecture.md#2-parse-and-chunk)
 4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range. [More](docs/architecture.md#3-index)
 5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere. [More](docs/architecture.md#4-retrieve)
-6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) sends the passages to Claude as search results with citations on, so each sentence comes back tied to the paragraphs it used. Quotes are cut from the text that was sent, never from the model's output. [`answer/checks.py`](src/drug_rag/answer/checks.py) then checks every sentence; a failing answer is retried once and then refused. If the best passage reranks below a floor, it refuses without calling Claude. [More](docs/architecture.md#5-answer)
+6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) sends the passages to Claude as search results with citations on, so each sentence comes back tied to the paragraphs it used. Quotes are cut from the text that was sent, never from the model's output. [`answer/checks.py`](src/drug_rag/answer/checks.py) then checks every sentence; a failing answer is retried once and then refused. If every search reranks below a floor, even after one wider retry, it refuses without calling Claude. [More](docs/architecture.md#5-answer)
 
 [`docs/architecture.md`](docs/architecture.md) goes deeper, starting from the same [pipeline diagram](docs/architecture.md#pipeline-at-a-glance), with `file::line` references; each step above links to its section there.
 
@@ -127,6 +127,7 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 3. **One search per drug.** A question about one label is one search. A question about two to six labels ("Compare the boxed warnings of Revlimid and Pomalyst", or a class) gets one search per label, so neither drug crowds out the other. With the Anthropic key set, those questions, and questions that name no indexed drug, first go to a small planner (`claude-haiku-5-5`, `DRUG_RAG_PLANNER_MODEL`) that picks sections and a few words to search for in each label. A guard rejects any plan that adds a drug, a number or a patient group, or drops a "not"; the per-drug searches run instead. A question that names only drugs outside the 50 is refused without searching.
 4. **Vector search** for 30 candidate chunks per search (`DRUG_RAG_RERANK_CANDIDATES`), with every search text embedded in one call. If the section limit finds nothing, the drug's whole label is searched.
 5. **Rerank** with Cohere `rerank-v5.0-fast`, each search against its own text. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`); with several searches, each drug's best passages are taken in turn and then reranked against the question itself. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+6. **Retry a weak search once.** A search whose best rerank score is under `DRUG_RAG_MIN_RERANK_SCORE` (or that found nothing) is tried once more with 100 candidates (`DRUG_RAG_RETRY_CANDIDATES`) and no section limit, reusing its embedding. One that is still weak is dropped: in a multi-drug question the answer covers the drugs that were found and says "I couldn't find this in the Betanib label." for the rest, and when every search is dropped the question is refused without calling Claude. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches without the retry. `search` prints each retry and what it found.
 
 `DRUG_RAG_SKIPS_QUERY_PLANNING=true` turns off step 1's classes, spelling fixes and section limits, step 2 and the planner, leaving the plain drug filter. That's for measuring what planning adds.
 
@@ -145,11 +146,12 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 
 ### Asking a question
 
-`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`, or a `Clarification(question, options)` when retrieval asked back (step 2 above):
+`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused, not_found)`, or a `Clarification(question, options)` when retrieval asked back (step 2 above):
 
 - Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
 - Before it's returned, every answer is checked: each sentence cites a passage, each number and drug name in a sentence appears in what it cites, and a boxed warning that was found for the drug is cited. An answer that fails is asked for once more with the problems named, then refused. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` turns this off for debugging.
-- When even the best passage is a weak match (its rerank score is below `DRUG_RAG_MIN_RERANK_SCORE`), it refuses without calling Claude. The default of 0 never does this; `drug-rag evals floor` suggests a value from the eval questions.
+- When every search is a weak match even after its retry (step 6 above), it refuses without calling Claude. The default floor of 0 never does this; `drug-rag evals floor` suggests a value from the eval questions. In a multi-drug question, the answer must cite every drug that was found, and `Answer.not_found` lists the ones that weren't.
+- A question that isn't answered within 60 seconds (`DRUG_RAG_REQUEST_DEADLINE_SECONDS`), retries included, is refused.
 - It refuses when the passages don't answer the question, when the drug isn't one of the 50 (without calling Claude when the planner caught it), and when the question asks for advice about someone's own care.
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
@@ -162,7 +164,7 @@ Question text isn't logged. How citations are built and checked: [architecture, 
 
 | Endpoint | What it does |
 |---|---|
-| `POST /ask` | Body `{"question": "...", "drug": "Eliquis", "indication": "..."}` (`drug` and `indication` optional). Returns what `drug-rag ask` returns, told apart by `kind`: an `"answer"` (`text`, `sentences`, `citations`, `refused`, `searched_for`) or a `"clarification"` (`question`, `options`, each with the `drug` and `indication` to send back). An unknown drug is a 422. |
+| `POST /ask` | Body `{"question": "...", "drug": "Eliquis", "indication": "..."}` (`drug` and `indication` optional). Returns what `drug-rag ask` returns, told apart by `kind`: an `"answer"` (`text`, `sentences`, `citations`, `refused`, `searched_for`, `not_found`) or a `"clarification"` (`question`, `options`, each with the `drug` and `indication` to send back). An unknown drug is a 422. |
 | `GET /labels` | The 50 labels by rank, with each one's pinned set ID and the version downloaded (null if none). |
 | `GET /health` | `{"ok": true, "answers": true}`; `answers` is false when a key is missing, and `/ask` then returns 503. |
 
