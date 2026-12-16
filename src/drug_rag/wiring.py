@@ -68,8 +68,12 @@ def planner(settings: Settings) -> HaikuPlanner | None:
     return HaikuPlanner(anthropic_model(settings, settings.planner_model))
 
 
-def retriever(settings: Settings, *, k: int) -> RetrieveFn:
-    """The retrieval path every command uses: analyze, plan, vector search, rerank."""
+def retriever(settings: Settings, *, k: int, calibrating: bool = False) -> RetrieveFn:
+    """The retrieval path every command uses: analyze, plan, vector search, rerank.
+
+    ``calibrating`` turns the floor and the retry off, so `drug-rag evals floor`
+    sees each search's first-pass score and pays for no retries.
+    """
     embedder = cohere_embedder(settings)
     store = chroma_store(settings)
     reader = analyzer(settings, store)
@@ -90,6 +94,12 @@ def retriever(settings: Settings, *, k: int) -> RetrieveFn:
             planner=search_planner,
             reranker=reranker,
             candidates=settings.rerank_candidates,
+            min_rerank_score=0.0 if calibrating else settings.min_rerank_score,
+            retry_candidates=(
+                None
+                if calibrating or settings.skips_retrieval_retry
+                else settings.retry_candidates
+            ),
         )
 
     return run
@@ -109,7 +119,7 @@ def answerer(settings: Settings) -> Answerer:
         ),
         drugs=DrugMatcher(load_catalog()),
         skips_checks=settings.skips_answer_checks,
-        min_rerank_score=settings.min_rerank_score,
+        deadline_seconds=settings.request_deadline_seconds,
     )
 
 

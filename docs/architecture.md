@@ -78,7 +78,15 @@ flowchart TD
     PS --> E
     E --> K[30 vector candidates per search,<br/>inside its labels and sections]
     K --> RR[rerank each search<br/>against its own text]
-    RR --> M{More than one search?}
+    RR --> W{Best score under the floor,<br/>or nothing found?}
+    W -- no --> M
+    W -- yes --> RT[retry once: 100 candidates,<br/>no section filter, same vector]
+    RT --> W2{Still weak?}
+    W2 -- no --> M
+    W2 -- yes --> DR[drop it: its drug goes in not_found]
+    DR --> AB{Any search left?}
+    AB -- no --> ABS[abstained: no hits,<br/>answer refuses]
+    AB -- yes --> M{More than one search left?}
     M -- no --> TOP[keep top k]
     M -- yes --> QM[each drug's best in turn up to k,<br/>then rerank against the question]
 ```
@@ -95,7 +103,9 @@ flowchart TD
 - `src/drug_rag/plan/guard.py::57` (`check_plan`) checks every plan before it runs. Every label searched must be one the analyzer found, and every one of those needs a sub-query. Every facet word must be in the question or be the searched drug's own name, so no number, drug or condition can come from the model. Every patient group the question names (pregnancy, children, kidney or liver problems, older adults) must stay in every facet, none may be added, and a negation ("not", "without", "avoid", "contraindicated") must stay. A plan that fails, or a planner call that errors, falls back to the fan-out; it is never repaired and never refuses. The reasons go on the `retrieve` span as `plan_problems`, worded without the question.
 - A guarded plan that names only drugs that aren't indexed ("What is the boxed warning for warfarin?") searches nothing, and the answerer refuses without calling Claude.
 - `src/drug_rag/index/store.py::37` (`SectionFilter`) is the section filter; `ChromaStore.query` turns its prefixes into the section numbers the index holds and drops a filter that matches none. Each search also runs again without its filter when the filtered search returns nothing.
-- `src/drug_rag/index/search.py::239` (`retrieve`) runs it all: analyze, plan, one `embed_queries` call for every search text, a vector search and a rerank per search (`src/drug_rag/index/rerank.py::43`) against that search's own text, concurrently. With several searches, `src/drug_rag/index/search.py::191` (`merge_with_quota`) takes each search's best in turn up to `k`, so every drug keeps a share, then fills from the best of the rest; those are reranked once more against the question itself for the final order. Rewrites only steer what is found: the final order, the answer model and the span checks all use the user's words. `RetrievalResult.search_texts` records what was searched.
+- `src/drug_rag/index/search.py::292` (`retrieve`) runs it all: analyze, plan, one `embed_queries` call for every search text, a vector search and a rerank per search (`src/drug_rag/index/rerank.py::43`) against that search's own text, concurrently. With several searches, `src/drug_rag/index/search.py::244` (`merge_with_quota`) takes each search's best in turn up to `k`, so every drug keeps a share, then fills from the best of the rest; those are reranked once more against the question itself for the final order. Rewrites only steer what is found: the final order, the answer model and the span checks all use the user's words. `RetrievalResult.search_texts` records what was searched.
+- The floor (`DRUG_RAG_MIN_RERANK_SCORE`) applies to each search, not to the merged hits. A search is weak when it found nothing or its best rerank score is below the floor; hits without rerank scores are never weak by score. All weak searches get one retry, together, in one pass per request: the same query vector (no new embed call), `DRUG_RAG_RETRY_CANDIDATES` candidates (100) instead of 30, and no section filter. That is the whole ladder; nothing is retried twice. A search still weak is dropped. In a multi-drug question its brand goes in `RetrievalResult.not_found` and the others go on; when every search is dropped, `abstained` is set and no hits are returned. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches straight away.
+- The retry ledger, `RetrievalResult.retries` (`RetryRecord`: labels, reason "weak" or "no passages", first and retry scores, pool size, whether the section filter was dropped, whether it was rescued), goes on the `retrieve` span as counts, reasons and scores, never search text. `search_scores` keeps each search's first-pass best score, which is what `drug-rag evals floor` calibrates on. `must_cite` lists the labels of a multi-drug question that were found, for the answer's coverage check.
 
 ## 5. Answer
 
@@ -112,21 +122,23 @@ sequenceDiagram
     A->>A: parse_reply: sentences + spans<br/>build_answer: quotes from what was sent
 ```
 
-- `src/drug_rag/answer/answer.py::161` (`source_of`) turns each retrieved chunk into a search result: the chunk ID as `source`, its header path as `title`, and one text block per paragraph (the blank-line boundaries the chunker already uses). A text block is the smallest unit Claude can cite.
+- `src/drug_rag/answer/answer.py::174` (`source_of`) turns each retrieved chunk into a search result: the chunk ID as `source`, its header path as `title`, and one text block per paragraph (the blank-line boundaries the chunker already uses). A text block is the smallest unit Claude can cite.
 - `src/drug_rag/answer/citing.py::128` (`AnthropicCitingModel`) calls the Messages API through the anthropic SDK, not pydantic-ai: citations can't run with structured output, and pydantic-ai doesn't pass search-result citations through. It sends the server-side refusal fallback (`fallbacks: "default"`), and a reply that still ends in a refusal or hits `max_tokens` counts as declined. `src/drug_rag/answer/citing.py::110` (`reply_from_content`) keeps only citations whose index, source ID and block range point inside what was sent. `CitingModel` is the Protocol; tests use a scripted fake (`tests/fakes.py`).
-- The reply is plain text that starts with `STATUS: answer` or `STATUS: refuse`. `src/drug_rag/answer/answer.py::214` (`parse_reply`) splits the rest into sentences and gives each sentence the spans of every reply part that overlaps it.
-- `src/drug_rag/answer/answer.py::245` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::75`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
+- The reply is plain text that starts with `STATUS: answer` or `STATUS: refuse`. `src/drug_rag/answer/answer.py::227` (`parse_reply`) splits the rest into sentences and gives each sentence the spans of every reply part that overlaps it.
+- `src/drug_rag/answer/answer.py::272` (`build_answer`) builds each `Citation` (`src/drug_rag/answer/answer.py::80`) from the retrieved chunk: drug, set ID, indexed version and effective date, section, the quoted paragraphs taken from what was sent (so a quote can't be invented), and the DailyMed link for the set ID. That page shows DailyMed's current version, so the version and effective date say which one was indexed.
 - An answer is refused when the model refuses or declines, the STATUS line is missing, or no sentence has a valid citation. Personal-advice questions are refused.
-- `src/drug_rag/answer/checks.py::105` (`check_answer`) then checks the answer against what it cites: every sentence cites a passage; every number in a sentence appears in its cited quotes or section titles; every drug it names is named there or is the cited label's own drug; and when a boxed warning (the section or its Highlights excerpt) was retrieved for a drug the answer cites, the answer cites it. Numbers are compared without thousands separators, so "1,000" matches "1000".
-- Before any of that, `src/drug_rag/answer/answer.py::286` (`top_rerank_score`) takes the best rerank score of the hits. When it's below `DRUG_RAG_MIN_RERANK_SCORE` the question is refused ("The label passages I found don't match this question closely enough to answer it.") and Claude is never called. The default of 0 never refuses, and hits without rerank scores are never refused this way; settings reject a floor above 0 with `DRUG_RAG_SKIPS_RERANK=true`. `src/drug_rag/evals/floor.py::70` (`suggest_floor`), run by `drug-rag evals floor`, suggests a floor from the eval questions.
-- `src/drug_rag/answer/answer.py::296` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
-- A clarification from retrieval is returned as it is; Claude isn't called. The model sees the user's question with the picked indication and any spelling fix noted under it (`src/drug_rag/answer/answer.py::276`, `model_question`).
+- `src/drug_rag/answer/checks.py::120` (`check_answer`) then checks the answer against what it cites: every sentence cites a passage; every number in a sentence appears in its cited quotes or section titles; every drug it names is named there or is the cited label's own drug; and when a boxed warning (the section or its Highlights excerpt) was retrieved for a drug the answer cites, the answer cites it. Numbers are compared without thousands separators, so "1,000" matches "1000".
+- Before any of that, when retrieval abstained (every search below `DRUG_RAG_MIN_RERANK_SCORE` even after its retry, see [retrieve](#4-retrieve)) the question is refused ("The label passages I found don't match this question closely enough to answer it.") and Claude is never called; `top_rerank_score` then records the best first-pass search score. The default of 0 never refuses; settings reject a floor above 0 with `DRUG_RAG_SKIPS_RERANK=true`. `src/drug_rag/evals/floor.py::70` (`suggest_floor`), run by `drug-rag evals floor`, suggests a floor from each question's best search score, with the floor and the retry off.
+- `check_answer` also gets `must_cite`: in a multi-drug question, every label that was found must be cited, or the answer fails with `drug_not_covered` and is retried like any other check. For each brand in `not_found`, `src/drug_rag/answer/answer.py::254` (`with_not_found`) adds "I couldn't find this in the {brand} label." before the footer, written by code rather than the model, and lists the brands in `Answer.not_found`.
+- The whole request, retrieval and both answer tries, runs under `asyncio.timeout(DRUG_RAG_REQUEST_DEADLINE_SECONDS)` (60 s); past it the question is refused ("I couldn't finish answering this in time. Please try again.") and the `answer` span records `timed_out`.
+- `src/drug_rag/answer/answer.py::323` (`Answerer`) asks once more when a check fails, sending the failing sentences and why after the question, and refuses ("I couldn't write an answer that the label passages I found fully support.") if the second answer fails too. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` returns the first answer as it is, for debugging. The `answer` span records whether a retry happened and the problem kinds, never the sentences.
+- A clarification from retrieval is returned as it is; Claude isn't called. The model sees the user's question with the picked indication and any spelling fix noted under it (`src/drug_rag/answer/answer.py::303`, `model_question`).
 - `Answer` holds `text` (the whole answer plus footer), `sentences` (each a `CitedSentence` with its citations) and `citations` (each once). Every answer ends with the not-medical-advice footer.
 
 ## 6. Entry points: CLI and API
 
-- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::71`, `src/drug_rag/wiring.py::98`). The CLI and the API both use it.
-- `src/drug_rag/cli.py::667` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
+- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::71`, `src/drug_rag/wiring.py::108`). The CLI and the API both use it.
+- `src/drug_rag/cli.py::677` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
 - `src/drug_rag/api.py::90` (`create_app`) is the FastAPI app: `POST /ask`, `GET /labels`, `GET /health`. `/ask` returns an `Answer` (`kind: "answer"`) or a `Clarification` (`kind: "clarification"`, `src/drug_rag/plan/clarify.py`); the client sends the question again with the picked option's `drug` or `indication`. `drug-rag ask` and `drug-rag search` print the options with the `--drug` and `--indication` flags that pick them. `drug-rag serve` binds to 127.0.0.1, since there is no auth and each `/ask` costs money.
 - Settings come from `src/drug_rag/settings.py` with the `DRUG_RAG_` prefix, read from `.env`. Empty values count as unset.
 
@@ -137,7 +149,7 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 | Suite | Checks | Runs |
 |---|---|---|
 | retrieval, safety | the expected label section is retrieved; the boxed warning comes first; every drug of a multi-drug question has a passage in the top 6 (`drug_coverage`); section and population questions find their section in the top 3 (`section_hit_at_3`); under-specified questions get a clarification and others don't (`clarify_correct`, `no_false_clarify`); rewrites keep the question's population and negation words (`keeps_words`) | `src/drug_rag/evals/suites.py::128` |
-| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, refusals are right, footer present | `src/drug_rag/evals/suites.py::158` |
+| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, multi-drug answers cite every drug found, refusals are right, footer present | `src/drug_rag/evals/suites.py::158` |
 | faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::163` |
 
 ### Calibrating the faithfulness judge
@@ -176,7 +188,7 @@ flowchart LR
 | Step | Service | When |
 |---|---|---|
 | `ingest`, `refresh --apply` | Cohere embed | once per new label version |
-| `search`, `ask`, `/ask`, retrieval evals, `evals floor` | Cohere embed + rerank | every question (rerank skippable): one embed call, and one rerank per search plus one more when there are several |
+| `search`, `ask`, `/ask`, retrieval evals, `evals floor` | Cohere embed + rerank | every question (rerank skippable): one embed call, and one rerank per search plus one more when there are several, plus one per weak search retried (none in `evals floor`) |
 | `search`, `ask`, `/ask`, retrieval evals | Anthropic (Haiku planner) | questions about two or more drugs or no indexed drug, when the Anthropic key is set |
 | `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question not refused by the rerank floor; twice when the first answer fails the checks |
 | everything else | none | |

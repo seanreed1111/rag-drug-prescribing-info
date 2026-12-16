@@ -108,6 +108,7 @@ _CHECK_METRICS = {
     ProblemKind.NUMBER: "numbers_supported",
     ProblemKind.DRUG: "drugs_supported",
     ProblemKind.BOXED_WARNING: "boxed_warning_cited",
+    ProblemKind.DRUG_NOT_COVERED: "drugs_covered",
 }
 
 
@@ -140,6 +141,21 @@ class NoFalseAbstain(Evaluator[Question, AskOutput, AnswerCaseMeta]):
             return {}
         abstained = bool(ctx.attributes.get("abstained"))
         return {"no_false_abstain": ctx.metadata.should_refuse or not abstained}
+
+
+@dataclass
+class RetryRescue(Evaluator[Question, AskOutput, AnswerCaseMeta]):
+    """When retrieval retried a weak search, the question still got an answer.
+
+    Only scored for cases where a retry happened; a trend, not a gate.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if not ctx.attributes.get("retrieval_retried"):
+            return {}
+        answer = answered(ctx)
+        return {"retry_rescued": answer is not None and not answer.refused}
 
 
 @dataclass
@@ -220,6 +236,7 @@ CUSTOM_ANSWER_EVALUATORS = (
     CitationLinkValid,
     AnswerChecks,
     NoFalseAbstain,
+    RetryRescue,
     CitesExpectedSource,
     RefusalCorrect,
     AnswerClarifyCorrect,
@@ -244,6 +261,7 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
             CitationLinkValid(),
             AnswerChecks(),
             NoFalseAbstain(),
+            RetryRescue(),
             CitesExpectedSource(),
             RefusalCorrect(),
             AnswerClarifyCorrect(),

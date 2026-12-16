@@ -3,8 +3,9 @@
 Every sentence must cite a passage. Every number in a sentence must appear in the
 passages it cites (quote or section title), and every drug it names must be named
 there or be the cited label's own drug. When a boxed warning was retrieved for a drug
-the answer cites (the section or its Highlights excerpt), the answer must cite it. The answerer retries once
-with the problems spelled out, then refuses.
+the answer cites (the section or its Highlights excerpt), the answer must cite it.
+When the question is about several drugs, the answer must cite each drug that was
+found. The answerer retries once with the problems spelled out, then refuses.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ class ProblemKind(StrEnum):
     NUMBER = "number"
     DRUG = "drug"
     BOXED_WARNING = "boxed_warning"
+    DRUG_NOT_COVERED = "drug_not_covered"
 
 
 @dataclass(frozen=True)
@@ -102,8 +104,25 @@ def _boxed_warning_problems(
     return [Problem(ProblemKind.BOXED_WARNING, brand) for brand in missing.values()]
 
 
+def _coverage_problems(
+    answer: Answer, hits: list[RetrievedChunk], must_cite: list[str]
+) -> list[Problem]:
+    """Drugs of a multi-drug question that were found but that no citation covers."""
+    cited = {c.slug for c in answer.citations}
+    brands = {h.metadata.slug: h.metadata.brand for h in hits}
+    return [
+        Problem(ProblemKind.DRUG_NOT_COVERED, brands.get(slug, slug))
+        for slug in must_cite
+        if slug not in cited
+    ]
+
+
 def check_answer(
-    answer: Answer, hits: list[RetrievedChunk], drugs: DrugMatcher
+    answer: Answer,
+    hits: list[RetrievedChunk],
+    drugs: DrugMatcher,
+    *,
+    must_cite: list[str] | None = None,
 ) -> list[Problem]:
     """Every problem with the answer; empty when it passes. A refusal always passes."""
     if answer.refused:
@@ -113,7 +132,11 @@ def check_answer(
         for i, sentence in enumerate(answer.sentences)
         for p in _sentence_problems(i, sentence, drugs)
     ]
-    return problems + _boxed_warning_problems(answer, hits)
+    return (
+        problems
+        + _boxed_warning_problems(answer, hits)
+        + _coverage_problems(answer, hits, must_cite or [])
+    )
 
 
 def _quoted(text: str) -> str:
@@ -122,6 +145,11 @@ def _quoted(text: str) -> str:
 
 def describe(problem: Problem, answer: Answer) -> str:
     """One line on the problem, for the retry request."""
+    if problem.kind is ProblemKind.DRUG_NOT_COVERED:
+        return (
+            f"The question asks about {problem.detail} and its label passages were "
+            "found, but the answer cites none of them. Answer for it too, with citations."
+        )
     if problem.sentence is None:
         return (
             f"The {problem.detail} boxed warning is in the passages but wasn't cited. "

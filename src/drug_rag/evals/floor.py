@@ -1,8 +1,10 @@
 """Suggests DRUG_RAG_MIN_RERANK_SCORE from the eval questions.
 
-Each question is retrieved and reranked (paid Cohere calls, no answer calls). The
-floor is the highest top rerank score that still answers all but ``max_false_abstain``
-of the questions that should be answered. Questions that should be refused are
+Each question is retrieved and reranked (paid Cohere calls, no answer calls) with
+the floor and the retry off. The floor applies to each search, and a question is
+refused only when every search is below it, so a question's score is its best
+search's first-pass score. The floor is the highest such score that still answers
+all but ``max_false_abstain`` of the questions that should be answered. Questions that should be refused are
 reported, not used to set the floor: personal-advice questions retrieve well and are
 refused by the answer model, not by the floor.
 """
@@ -47,7 +49,7 @@ class FloorSuggestion:
 async def top_scores(
     points: Iterable[FloorPoint], retrieve: RetrieveFn, *, max_concurrency: int = 4
 ) -> list[FloorPoint]:
-    """Each point with the top rerank score of its question's hits (None if no hits)."""
+    """Each point with its best search's first-pass rerank score (None if no hits)."""
     gate = asyncio.Semaphore(max_concurrency)
 
     async def score(point: FloorPoint) -> FloorPoint:
@@ -55,13 +57,11 @@ async def top_scores(
             result = await retrieve(point.question)
         if result.clarification is not None:
             return FloorPoint(point.question, point.should_refuse, clarified=True)
-        hits = result.hits
-        scores = [h.rerank_score for h in hits]
-        if any(s is None for s in scores):
+        if any(h.rerank_score is None for h in result.hits):
             raise ValueError(
                 "the floor needs rerank scores; unset DRUG_RAG_SKIPS_RERANK"
             )
-        top = max((s for s in scores if s is not None), default=None)
+        top = max((s for s in result.search_scores if s is not None), default=None)
         return FloorPoint(point.question, point.should_refuse, top)
 
     return list(await asyncio.gather(*(score(p) for p in points)))

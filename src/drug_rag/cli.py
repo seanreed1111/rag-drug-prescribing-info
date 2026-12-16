@@ -314,6 +314,16 @@ class Search(BaseModel):
             print(f"Searches ({how}):")
             for text in result.search_texts:
                 print(f"  - {text}")
+        for retry in result.retries:
+            outcome = "found a closer match" if retry.rescued else "still weak"
+            print(
+                f"Retried {', '.join(retry.slugs) or 'all labels'} "
+                f"({retry.reason}, {retry.candidates} candidates): {outcome}"
+            )
+        if result.abstained:
+            print("Nothing returned: every search was below the floor after its retry.")
+        if result.not_found:
+            print(f"Not found: {', '.join(result.not_found)}")
         for rank, hit in enumerate(result.hits, start=1):
             m = hit.metadata
             heading = hit.text.split("\n", 1)[0]
@@ -465,7 +475,7 @@ class EvalsFloor(BaseModel):
         ]
         scored = await top_scores(
             points,
-            wiring.retriever(settings, k=settings.answer_passages),
+            wiring.retriever(settings, k=settings.answer_passages, calibrating=True),
             max_concurrency=self.max_concurrency,
         )
         suggestion = suggest_floor(scored, max_false_abstain=self.max_false_abstain)

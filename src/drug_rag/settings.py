@@ -76,7 +76,17 @@ class Settings(BaseSettings):
         default=0.0,
         ge=0.0,
         le=1.0,
-        description="Refuse without asking the answer model when the best rerank score is below this. 0 never refuses; `drug-rag evals floor` suggests a value.",
+        description="A search whose best rerank score is below this is weak: retried once, then dropped. When every search is dropped the question is refused without asking the answer model. 0 never refuses; `drug-rag evals floor` suggests a value.",
+    )
+    skips_retrieval_retry: bool = Field(
+        default=False,
+        description="Drop weak searches straight away instead of retrying each once with a wider search.",
+    )
+    retry_candidates: int = Field(
+        default=100,
+        ge=1,
+        le=500,
+        description="Chunks a retried search hands the reranker, with its section filter dropped.",
     )
     skips_query_planning: bool = Field(
         default=False,
@@ -99,6 +109,11 @@ class Settings(BaseSettings):
     skips_answer_checks: bool = Field(
         default=False,
         description="Return answers that fail the citation checks instead of retrying once and refusing. For debugging only.",
+    )
+    request_deadline_seconds: float = Field(
+        default=60.0,
+        gt=0,
+        description="Refuse a question that isn't answered within this many seconds, retries included.",
     )
     judge_model: str = Field(
         default="claude-haiku-5-5",
