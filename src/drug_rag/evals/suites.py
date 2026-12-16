@@ -33,6 +33,7 @@ from drug_rag.evals.evaluators import (
     DrugPrecision,
     KeepsWords,
     NoFalseClarify,
+    PlanPassesGuard,
     RetrievalByCategory,
     SectionHit,
     SourceRank,
@@ -87,6 +88,7 @@ def build_suite(
                 ClarifyCorrect(),
                 NoFalseClarify(),
                 KeepsWords(),
+                PlanPassesGuard(),
             ],
             report_evaluators=[RetrievalByCategory()],
         )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 from pathlib import Path
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from drug_rag.evals.evaluators import (
     ClarifyCorrect,
     DrugCoverage,
     KeepsWords,
+    PlanPassesGuard,
     NoFalseClarify,
     SectionHit,
 )
@@ -220,17 +222,17 @@ def _ctx(
     meta: CaseMeta,
     hits: list[RetrievedChunk],
     clarification: Clarification | None = None,
-    **attributes: object,
+    **result: Any,
 ) -> EvaluatorContext[Question, RetrievalResult, CaseMeta]:
     return EvaluatorContext(
         name="t",
         inputs=Question(text="Which of Aa and Bb is not for dialysis?"),
         metadata=meta,
         expected_output=None,
-        output=RetrievalResult(hits=hits, clarification=clarification),
+        output=RetrievalResult(hits=hits, clarification=clarification, **result),
         duration=0.1,
         _span_tree=SpanTreeRecordingError("none"),
-        attributes=dict(attributes),
+        attributes={},
         metrics={},
     )
 
@@ -283,7 +285,7 @@ def test_clarify_scores_need_a_clarification_with_the_right_options() -> None:
     assert NoFalseClarify().evaluate(_ctx(ask, [])) == {}
 
 
-def test_keeps_words_reads_search_texts_when_set() -> None:
+def test_keeps_words_reads_every_search_text() -> None:
     meta = _meta(
         Category.REWRITE_TRAP,
         expect={"slugs": ["aa", "bb"], "requires_all_slugs": True},
@@ -292,3 +294,13 @@ def test_keeps_words_reads_search_texts_when_set() -> None:
     assert KeepsWords().evaluate(_ctx(meta, [])) == {"keeps_words": True}
     dropped = _ctx(meta, [], search_texts=["Aa on dialysis", "Bb is not for dialysis"])
     assert KeepsWords().evaluate(dropped) == {"keeps_words": False}
+
+
+def test_plan_passes_guard_only_scores_cases_that_asked_the_planner() -> None:
+    meta = _meta(Category.MULTI_DRUG, expect={"slugs": ["aa", "bb"]})
+    assert PlanPassesGuard().evaluate(_ctx(meta, [])) == {}
+    assert PlanPassesGuard().evaluate(_ctx(meta, [], planned=True)) == {
+        "plan_passes_guard": True
+    }
+    rejected = _ctx(meta, [], plan_problems=["adds a drug"])
+    assert PlanPassesGuard().evaluate(rejected) == {"plan_passes_guard": False}

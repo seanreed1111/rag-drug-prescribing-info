@@ -20,7 +20,9 @@ class DrugClass(BaseModel):
     slugs: tuple[str, ...] = Field(min_length=1)
 
     def pattern(self) -> re.Pattern[str]:
-        terms = "|".join(re.escape(t) for t in sorted(self.terms, key=len, reverse=True))
+        terms = "|".join(
+            re.escape(t) for t in sorted(self.terms, key=len, reverse=True)
+        )
         return re.compile(rf"(?<![\w-])(?:{terms})s?(?![\w-])", re.IGNORECASE)
 
 

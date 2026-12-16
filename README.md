@@ -23,7 +23,8 @@ It's a retrieval-augmented generation (RAG) app: it retrieves label passages fir
 | Parsing | Python's XML parser, LOINC section codes | Finds sections, including the boxed warning, by FDA code instead of by page formatting |
 | Embeddings | Cohere `embed-v5.0-pro` (cohere 7.3.2) | Turns label chunks and questions into vectors for search |
 | Vector store | Chroma 1.5.9 | A local index on disk, no server to run |
-| Reranking | Cohere `rerank-v5.0-fast` | Reorders 30 vector-search candidates by relevance before the model sees them |
+| Reranking | Cohere `rerank-v5.0-fast` | Reorders 30 vector-search candidates per search by relevance before the model sees them |
+| Query planning | Claude `claude-haiku-5-5` via pydantic-ai 2.81.0, plus a guard in plain code | Splits multi-drug and drug-class questions into one search per label; the guard keeps the model from adding a drug, number or patient group |
 | Answers | Claude `claude-sonnet-5-5` via the anthropic SDK 2.21.0 | Anthropic's search-result citations tie each sentence to the label text it quotes |
 | API | FastAPI 0.168.1, uvicorn 0.56.0 | Async HTTP API with an OpenAPI page |
 | Config | pydantic 2.14.4, pydantic-settings 2.16.4 | Typed settings from `.env`, all prefixed `DRUG_RAG_` |
@@ -123,10 +124,11 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 
 1. **Read the question.** Drugs it names, by brand, generic, one ingredient of a combination or a drug class ("SGLT2 inhibitors", from `src/drug_rag/plan/aliases.toml`), pick which labels are searched; `--drug` picks one yourself. A misspelled brand one letter off ("Elliquis") is fixed. Words that point at a part of the label ("pregnancy", "dose", "interactions") limit the search to those sections; the boxed warning is always searched.
 2. **Ask back when the question can't be answered as asked.** A dose question about a family of products ("semaglutide": Ozempic, Wegovy, Rybelsus) or about a drug with several uses (Eliquis for atrial fibrillation or for clots) returns a short question with options instead of an answer. `--indication` (or `indication` in the API) answers it. Questions about someone's own care are never asked back; they're refused.
-3. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`). If the section limit finds nothing, the drug's whole label is searched.
-4. **Rerank** with Cohere `rerank-v5.0-fast`. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`). Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+3. **One search per drug.** A question about one label is one search. A question about two to six labels ("Compare the boxed warnings of Revlimid and Pomalyst", or a class) gets one search per label, so neither drug crowds out the other. With the Anthropic key set, those questions, and questions that name no indexed drug, first go to a small planner (`claude-haiku-5-5`, `DRUG_RAG_PLANNER_MODEL`) that picks sections and a few words to search for in each label. A guard rejects any plan that adds a drug, a number or a patient group, or drops a "not"; the per-drug searches run instead. A question that names only drugs outside the 50 is refused without searching.
+4. **Vector search** for 30 candidate chunks per search (`DRUG_RAG_RERANK_CANDIDATES`), with every search text embedded in one call. If the section limit finds nothing, the drug's whole label is searched.
+5. **Rerank** with Cohere `rerank-v5.0-fast`, each search against its own text. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`); with several searches, each drug's best passages are taken in turn and then reranked against the question itself. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
 
-`DRUG_RAG_SKIPS_QUERY_PLANNING=true` turns off step 1's classes, spelling fixes and section limits and step 2, leaving the plain drug filter. That's for measuring what planning adds.
+`DRUG_RAG_SKIPS_QUERY_PLANNING=true` turns off step 1's classes, spelling fixes and section limits, step 2 and the planner, leaving the plain drug filter. That's for measuring what planning adds.
 
 `search` prints each chunk with its drug, section, set ID, label version and score. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
 
@@ -148,7 +150,7 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 - Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
 - Before it's returned, every answer is checked: each sentence cites a passage, each number and drug name in a sentence appears in what it cites, and a boxed warning that was found for the drug is cited. An answer that fails is asked for once more with the problems named, then refused. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` turns this off for debugging.
 - When even the best passage is a weak match (its rerank score is below `DRUG_RAG_MIN_RERANK_SCORE`), it refuses without calling Claude. The default of 0 never does this; `drug-rag evals floor` suggests a value from the eval questions.
-- It refuses when the passages don't answer the question, when the drug isn't one of the 50, and when the question asks for advice about someone's own care.
+- It refuses when the passages don't answer the question, when the drug isn't one of the 50 (without calling Claude when the planner caught it), and when the question asks for advice about someone's own care.
 - A boxed warning in the passages is mentioned first.
 - Every answer, refused or not, ends with: "This comes from FDA prescribing labels and is not medical advice. Ask a doctor or pharmacist about your own care."
 

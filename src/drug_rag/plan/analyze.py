@@ -167,22 +167,40 @@ class Analyzer:
     def drugs(self) -> DrugMatcher:
         return self._drugs
 
+    @property
+    def catalog(self) -> Catalog:
+        return self._catalog
+
+    def brand(self, slug: str) -> str:
+        return self._brand[slug]
+
+    def needs_plan(self, analysis: Analysis) -> bool:
+        """Whether the planner may help: several labels (named or from a class) or none.
+
+        A question about one label never needs it, so it costs what it did before.
+        """
+        if self._skips_planning or analysis.clarification is not None:
+            return False
+        return len(analysis.slugs) != 1
+
     def analyze(
         self, text: str, *, drug: str | None, indication: str | None
     ) -> Analysis:
         if self._skips_planning:
-            search_text = (
-                f"{text} ({indication})" if indication is not None else text
-            )
+            search_text = f"{text} ({indication})" if indication is not None else text
             slugs = (
-                self._drugs.named(drug) if drug is not None else self._drugs.mentioned(text)
+                self._drugs.named(drug)
+                if drug is not None
+                else self._drugs.mentioned(text)
             )
             return Analysis(slugs=tuple(sorted_slugs(slugs)), search_text=search_text)
 
         fixes = {} if drug is not None else self._fixes(text)
         corrected = text
         for wrong, right in fixes.items():
-            corrected = re.sub(rf"(?<![\w-]){re.escape(wrong)}(?![\w-])", right, corrected)
+            corrected = re.sub(
+                rf"(?<![\w-]){re.escape(wrong)}(?![\w-])", right, corrected
+            )
         classes = [] if drug is not None else self._aliases.named(text)
         if drug is not None:
             families = [self._drugs.named(drug)]

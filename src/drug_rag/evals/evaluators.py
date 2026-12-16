@@ -155,19 +155,13 @@ class NoFalseClarify(Evaluator[Question, RetrievalResult, CaseMeta]):
 
 @dataclass
 class KeepsWords(Evaluator[Question, RetrievalResult, CaseMeta]):
-    """Every text the search embedded keeps the question's key words. Rewrite traps only.
-
-    Reads the ``search_texts`` attribute when the retrieval path sets one; otherwise
-    the question itself was searched, which keeps every word.
-    """
+    """Every text the search embedded keeps the question's key words. Rewrite traps only."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None or not ctx.metadata.must_keep:
             return {}
-        texts = [
-            str(t) for t in ctx.attributes.get("search_texts") or [ctx.inputs.text]
-        ]
+        texts = ctx.output.search_texts or [ctx.inputs.text]
         return {
             "keeps_words": all(
                 word.lower() in text.lower()
@@ -175,6 +169,22 @@ class KeepsWords(Evaluator[Question, RetrievalResult, CaseMeta]):
                 for text in texts
             )
         }
+
+
+@dataclass
+class PlanPassesGuard(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """Whether the planner's plan passed the guard, on cases that asked the planner.
+
+    Tracked, not gated: a rejected plan falls back to one search per drug, so it
+    costs a planner call but can't make retrieval worse. The rejection reasons are
+    on the ``retrieve`` span as ``plan_problems``.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if not ctx.output.planned and not ctx.output.plan_problems:
+            return {}
+        return {"plan_passes_guard": ctx.output.planned}
 
 
 @dataclass
@@ -217,5 +227,6 @@ CUSTOM_EVALUATORS = (
     ClarifyCorrect,
     NoFalseClarify,
     KeepsWords,
+    PlanPassesGuard,
 )
 CUSTOM_REPORT_EVALUATORS = (RetrievalByCategory,)

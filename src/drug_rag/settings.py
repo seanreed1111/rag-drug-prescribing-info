@@ -82,6 +82,10 @@ class Settings(BaseSettings):
         default=False,
         description="Search the question as it is: no section filter, class names, spelling fixes or clarifications. For baseline evals.",
     )
+    planner_model: str = Field(
+        default="claude-haiku-5-5",
+        description="Anthropic model that plans searches for questions about several drugs, a drug class or no indexed drug. Needs the Anthropic key; without it those questions get one search per drug.",
+    )
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         description="Anthropic key for answers. Locally in .env; in CI only from the evals environment.",

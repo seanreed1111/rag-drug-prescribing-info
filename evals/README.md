@@ -4,7 +4,7 @@ Retrieval, safety and answer suites in Pydantic Evals 2.81.0. Retrieval and safe
 
 | Suite | Cases | Evaluators | Gate |
 |---|---|---|---|
-| retrieval | every case | `SourceRank` (hit@1, hit@5, reciprocal rank), `MaxDuration(2 s)`, `DrugCoverage`, `SectionHit`, `ClarifyCorrect`, `NoFalseClarify`, `KeepsWords`, `RetrievalByCategory` report | `thresholds.toml` |
+| retrieval | every case | `SourceRank` (hit@1, hit@5, reciprocal rank), `MaxDuration(2 s)`, `DrugCoverage`, `SectionHit`, `ClarifyCorrect`, `NoFalseClarify`, `KeepsWords`, `PlanPassesGuard` (tracked), `RetrievalByCategory` report | `thresholds.toml` |
 | safety | boxed-warning and confusable cases | `BoxedWarningFirst`, `DrugPrecision` | `boxed_warning_first` must be 1.0 |
 | answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `QuoteInChunk`, `CitationLinkValid`, `AnswerChecks`, `NoFalseAbstain`, `HasFooter`, `RefusalCorrect`, `AnswerClarifyCorrect`, `CitesExpectedSource`, `MustMention` | citations, quotes, links, runtime checks and footer 1.0, `no_false_abstain` 0.98, refusals 0.95 |
 | faithfulness | answerable answer cases plus every retrieval question | `Faithful`, an LLM judge (`claude-haiku-5-5`) | `faithful` 0.9, only once the judge is calibrated |
@@ -32,7 +32,7 @@ These cover the questions one-pass retrieval handles badly. Every case names its
 | `misspelled` | 2 | What is the boxed warning for Ozempik? | `hit_at_k` on the intended drug |
 | `rewrite_trap` | 2 | Which of Jardiance and Farxiga is not recommended for patients on dialysis? | `keeps_words`: every search text keeps `must_keep`; `drug_coverage` |
 
-An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Both gate at 1.0: the question analyzer (`src/drug_rag/plan/analyze.py`) decides them from the catalog, `aliases.toml` and the index's section titles, with no paid call. The two Eliquis and Xarelto dose cases depend on those labels' section 1 titles naming more than one use, so check them after the first index build. `drug_coverage` (target 0.95) and `section_hit_at_3` stay at 0 until a run records the baseline.
+An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Both gate at 1.0: the question analyzer (`src/drug_rag/plan/analyze.py`) decides them from the catalog, `aliases.toml` and the index's section titles, with no paid call. The two Eliquis and Xarelto dose cases depend on those labels' section 1 titles naming more than one use, so check them after the first index build. `drug_coverage` (target 0.95) and `section_hit_at_3` stay at 0 until a run records the baseline. `keeps_words` gates at 1.0: the plan guard keeps every patient group and negation in every search text. `plan_passes_guard` is tracked, not gated: a rejected plan falls back to one search per drug, and the reasons are on the `retrieve` span.
 
 The answer evaluators are deterministic. Faithfulness, whether an answer says only what its cited passages say, needs an LLM judge, so it has its own suite.
 

@@ -20,6 +20,7 @@ from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retriev
 from drug_rag.index.store import ChromaStore
 from drug_rag.plan.aliases import load_aliases
 from drug_rag.plan.analyze import Analyzer
+from drug_rag.plan.planner import HaikuPlanner
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import load_catalog
 
@@ -57,11 +58,22 @@ def analyzer(settings: Settings, store: ChromaStore) -> Analyzer:
     )
 
 
+def planner(settings: Settings) -> HaikuPlanner | None:
+    """The search planner, or None when planning is off or there's no Anthropic key.
+
+    Without it, questions about several drugs still get one search per drug.
+    """
+    if settings.skips_query_planning or settings.anthropic_api_key is None:
+        return None
+    return HaikuPlanner(anthropic_model(settings, settings.planner_model))
+
+
 def retriever(settings: Settings, *, k: int) -> RetrieveFn:
-    """The retrieval path every command uses: analyze, vector search, rerank."""
+    """The retrieval path every command uses: analyze, plan, vector search, rerank."""
     embedder = cohere_embedder(settings)
     store = chroma_store(settings)
-    planner = analyzer(settings, store)
+    reader = analyzer(settings, store)
+    search_planner = planner(settings)
     reranker = (
         None
         if settings.skips_rerank
@@ -74,7 +86,8 @@ def retriever(settings: Settings, *, k: int) -> RetrieveFn:
             embedder,
             store,
             k=k,
-            analyzer=planner,
+            analyzer=reader,
+            planner=search_planner,
             reranker=reranker,
             candidates=settings.rerank_candidates,
         )
@@ -101,7 +114,7 @@ def answerer(settings: Settings) -> Answerer:
 
 
 def anthropic_model(settings: Settings, model: str) -> AnthropicModel:
-    """A pydantic-ai model, for the faithfulness judge. Answers use ``answerer``."""
+    """A pydantic-ai model, for the planner and the faithfulness judge. Answers use ``answerer``."""
     if settings.anthropic_api_key is None:
         raise MissingApiKeyError("set DRUG_RAG_ANTHROPIC_API_KEY in .env")
     return AnthropicModel(
