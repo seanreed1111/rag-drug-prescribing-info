@@ -1,4 +1,4 @@
-"""Retrieval: read the question, embed it, search, then rerank.
+"""Retrieval: read the question, plan its searches, embed, search, then rerank.
 
 ``retrieve`` is the function the app, ``drug-rag ask`` and the evals all call, so the
 evals measure the real retrieval path:
@@ -6,27 +6,44 @@ evals measure the real retrieval path:
 1. Analyze (``drug_rag.plan.analyze``): which labels and sections to search, or a
    clarification to send back instead of searching. Without an analyzer every label
    is searched.
-2. Vector search for ``candidates`` chunks, inside those labels and sections. A
-   section filter that finds nothing is dropped and the search runs again.
-3. Rerank those with Cohere against the search text and keep the top ``k``. Without
-   a reranker, the ``k`` closest chunks are kept as they are.
+2. Plan the searches (``drug_rag.plan.searches``). A question about one label is one
+   search, exactly as before. Two to six labels get one search each, so every drug
+   gets its own candidates. With a planner, those questions and questions naming no
+   indexed drug go to the planner first; a plan that fails ``plan.guard`` is dropped
+   and the per-drug searches run instead, and a question naming only drugs that
+   aren't indexed returns no hits without searching.
+3. Embed every search text in one call, then vector search for ``candidates``
+   chunks per search, inside its labels and sections. A section filter that finds
+   nothing is dropped and the search runs again.
+4. Rerank each search's candidates against its own text. With one search, keep the
+   top ``k``. With several, take the best of each in turn up to ``k`` (so every drug
+   keeps a share), then rerank those against the question itself for the final
+   order. Without a reranker, the closest chunks are kept by distance.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 
 import logfire
-from pydantic_evals import set_eval_attribute
+import structlog
+from pydantic_ai.exceptions import AgentRunError
 from pydantic import BaseModel, ConfigDict, Field
 
 from drug_rag.index.embed import Embedder
 from drug_rag.index.rerank import Reranker
-from drug_rag.index.store import VectorStore
+from drug_rag.index.store import SectionFilter, VectorStore
 from drug_rag.parse.chunk import ChunkMetadata
 from drug_rag.plan.analyze import Analysis, Analyzer
 from drug_rag.plan.clarify import Clarification
+from drug_rag.plan.guard import check_plan
+from drug_rag.plan.planner import Planner
+from drug_rag.plan.searches import Search, fan_out, from_plan
 from drug_rag.tracing import question_attrs
+
+log = structlog.get_logger(__name__)
 
 
 class Question(BaseModel):
@@ -74,6 +91,149 @@ class RetrievalResult(BaseModel):
         default=None,
         description="Asked instead of searching; hits is empty when this is set.",
     )
+    search_texts: list[str] = Field(
+        default_factory=list,
+        description="What each search embedded and reranked against.",
+    )
+    planned: bool = Field(
+        default=False, description="A planner's plan passed the guard and ran."
+    )
+    plan_problems: list[str] = Field(
+        default_factory=list,
+        description="Why a plan was rejected; the per-drug searches ran instead.",
+    )
+    unindexed: list[str] = Field(
+        default_factory=list,
+        description="Drugs the question names that aren't indexed. With no indexed drug named, nothing is searched.",
+    )
+
+
+@dataclass(frozen=True)
+class _Run:
+    hits: list[RetrievedChunk]
+    sections: SectionFilter | None
+    candidates: int
+
+
+@dataclass(frozen=True)
+class _Plan:
+    searches: list[Search]
+    planned: bool = False
+    problems: tuple[str, ...] = ()
+    unindexed: tuple[str, ...] = ()
+
+
+async def _plan(
+    question: Question,
+    analysis: Analysis,
+    analyzer: Analyzer | None,
+    planner: Planner | None,
+) -> _Plan:
+    if analyzer is None:
+        return _Plan([Search((), analysis.search_text)])
+    searches = fan_out(analysis, analyzer.brand)
+    if planner is None or not analyzer.needs_plan(analysis):
+        return _Plan(searches)
+    labels = analyzer.catalog.labels
+    try:
+        plan = await planner.plan(analysis.search_text, labels)
+    except AgentRunError as error:
+        log.warning("planner_failed", error=type(error).__name__)
+        return _Plan(searches, problems=(f"planner failed: {type(error).__name__}",))
+    problems = check_plan(
+        plan,
+        question=question.text,
+        analysis=analysis,
+        labels={label.slug: label for label in labels},
+        drugs=analyzer.drugs,
+    )
+    if problems:
+        log.warning("plan_rejected", problems=problems)
+        return _Plan(searches, problems=tuple(problems))
+    return _Plan(
+        from_plan(plan, analysis, analyzer.brand),
+        planned=True,
+        unindexed=tuple(plan.unindexed_drugs),
+    )
+
+
+async def _search(
+    search: Search,
+    vector: Sequence[float],
+    store: VectorStore,
+    reranker: Reranker | None,
+    *,
+    k: int,
+    pool: int,
+) -> _Run:
+    slugs = list(search.slugs) or None
+    sections = search.sections
+    found = store.query(vector, k=pool, slugs=slugs, sections=sections)
+    if not found and sections is not None:
+        sections = None
+        found = store.query(vector, k=pool, slugs=slugs)
+    hits = [
+        RetrievedChunk(id=h.id, text=h.text, metadata=h.metadata, distance=h.distance)
+        for h in found
+    ]
+    if reranker is not None and hits:
+        ranked = await reranker.rerank(search.text, [h.text for h in hits], top_n=k)
+        hits = [
+            hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked
+        ]
+    return _Run(hits[:k], sections, len(found))
+
+
+def _score(hit: RetrievedChunk) -> float:
+    return hit.rerank_score if hit.rerank_score is not None else -hit.distance
+
+
+def merge_with_quota(
+    pools: Sequence[Sequence[RetrievedChunk]], k: int
+) -> list[RetrievedChunk]:
+    """Up to ``k`` hits: each pool's best in turn, then the best of what's left."""
+    picked: list[RetrievedChunk] = []
+    seen: set[str] = set()
+    positions = [0] * len(pools)
+    quota = max(1, k // max(1, len(pools)))
+    for _ in range(quota):
+        for i, pool in enumerate(pools):
+            while positions[i] < len(pool) and pool[positions[i]].id in seen:
+                positions[i] += 1
+            if positions[i] < len(pool) and len(picked) < k:
+                hit = pool[positions[i]]
+                picked.append(hit)
+                seen.add(hit.id)
+                positions[i] += 1
+    rest = sorted(
+        (h for pool in pools for h in pool if h.id not in seen),
+        key=_score,
+        reverse=True,
+    )
+    for hit in rest:
+        if len(picked) >= k:
+            break
+        if hit.id not in seen:
+            picked.append(hit)
+            seen.add(hit.id)
+    return picked
+
+
+async def _final_order(
+    hits: list[RetrievedChunk], question: str, reranker: Reranker | None
+) -> list[RetrievedChunk]:
+    if reranker is None or len(hits) < 2:
+        return sorted(hits, key=lambda h: h.distance)
+    ranked = await reranker.rerank(question, [h.text for h in hits], top_n=len(hits))
+    return [hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked]
+
+
+def _section_filter(runs: Sequence[_Run]) -> list[str] | None:
+    if any(r.sections is None for r in runs):
+        return None
+    return sorted(
+        {p for r in runs if r.sections is not None for p in r.sections.prefixes}
+    )
 
 
 async def retrieve(
@@ -83,6 +243,7 @@ async def retrieve(
     *,
     k: int = 5,
     analyzer: Analyzer | None = None,
+    planner: Planner | None = None,
     reranker: Reranker | None = None,
     candidates: int = 30,
 ) -> RetrievalResult:
@@ -101,47 +262,51 @@ async def retrieve(
                 ),
             )
         )
+        slugs = list(analysis.slugs)
         if analysis.clarification is not None:
-            span.set_attributes(
-                {"clarified": True, "drug_filter": list(analysis.slugs)}
+            span.set_attributes({"clarified": True, "drug_filter": slugs})
+            return RetrievalResult(
+                hits=[], drug_filter=slugs, clarification=analysis.clarification
             )
+        plan = await _plan(question, analysis, analyzer, planner)
+        texts = [s.text for s in plan.searches]
+        common = {
+            "drug_filter": slugs,
+            "planned": plan.planned,
+            "plan_problems": list(plan.problems),
+            "unindexed_drugs": len(plan.unindexed),
+            "searches": len(plan.searches),
+        }
+        if plan.unindexed and not slugs:
+            span.set_attributes(common)
             return RetrievalResult(
                 hits=[],
-                drug_filter=list(analysis.slugs),
-                clarification=analysis.clarification,
+                drug_filter=slugs,
+                planned=True,
+                unindexed=list(plan.unindexed),
             )
-        set_eval_attribute("search_texts", [analysis.search_text])
-        slugs = list(analysis.slugs)
-        sections = analysis.sections
-        vector = await embedder.embed_query(analysis.search_text)
+        vectors = await embedder.embed_queries(texts)
         pool = max(k, candidates) if reranker is not None else k
-        found = store.query(vector, k=pool, slugs=slugs or None, sections=sections)
-        if not found and sections is not None:
-            sections = None
-            found = store.query(vector, k=pool, slugs=slugs or None)
-        hits = [
-            RetrievedChunk(
-                id=h.id, text=h.text, metadata=h.metadata, distance=h.distance
+        runs = await asyncio.gather(
+            *(
+                _search(search, vector, store, reranker, k=k, pool=pool)
+                for search, vector in zip(plan.searches, vectors, strict=True)
             )
-            for h in found
-        ]
-        if reranker is not None and hits:
-            ranked = await reranker.rerank(
-                analysis.search_text, [h.text for h in hits], top_n=k
-            )
-            hits = [
-                hits[r.index].model_copy(update={"rerank_score": r.score})
-                for r in ranked
-            ]
-        hits = hits[:k]
+        )
+        if len(runs) == 1:
+            hits = runs[0].hits
+        else:
+            merged = merge_with_quota([r.hits for r in runs], k)
+            hits = await _final_order(merged, analysis.search_text, reranker)
+        section_filter = _section_filter(runs)
         span.set_attributes(
-            {
-                "drug_filter": slugs,
-                "section_filter": list(sections.prefixes) if sections else [],
-                "section_filtered": sections is not None,
+            common
+            | {
+                "section_filter": section_filter or [],
+                "section_filtered": section_filter is not None,
                 "searched_for": list(analysis.searched_for),
                 "drug_classes": list(analysis.classes),
-                "candidates": len(found),
+                "candidates": sum(r.candidates for r in runs),
                 "reranked": reranker is not None,
                 "chunk_ids": [h.id for h in hits],
             }
@@ -149,6 +314,10 @@ async def retrieve(
     return RetrievalResult(
         hits=hits,
         drug_filter=slugs,
-        section_filter=list(sections.prefixes) if sections is not None else None,
+        section_filter=section_filter,
         searched_for=list(analysis.searched_for),
+        search_texts=texts,
+        planned=plan.planned,
+        plan_problems=list(plan.problems),
+        unindexed=list(plan.unindexed),
     )

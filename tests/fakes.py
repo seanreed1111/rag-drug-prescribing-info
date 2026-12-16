@@ -1,4 +1,4 @@
-"""Scripted stand-ins for the paid models: the answer model and the faithfulness judge."""
+"""Scripted stand-ins for the paid models: the answer model, the planner and the judge."""
 
 from __future__ import annotations
 
@@ -21,7 +21,9 @@ from drug_rag.index.embed import HashingEmbedder
 from drug_rag.index.ingest import ingest
 from drug_rag.index.rerank import Ranked, Reranker
 from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
+from drug_rag.plan.planner import QueryPlan
 from drug_rag.settings import Settings
+from drug_rag.sources.catalog import LabelSpec
 from tests.test_index import _catalog, _store, _write_label
 
 type Respond = Callable[[Sequence[Source], str], Reply]
@@ -143,3 +145,17 @@ class FixedScoreReranker:
         return [
             Ranked(index=i, score=self.score) for i in range(min(top_n, len(documents)))
         ]
+
+
+@dataclass
+class ScriptedPlanner:
+    """A ``Planner`` that returns ``plan`` (or raises it) and records each question."""
+
+    plan_or_error: QueryPlan | Exception
+    questions: list[str] = field(default_factory=list)
+
+    async def plan(self, question: str, labels: Sequence[LabelSpec]) -> QueryPlan:
+        self.questions.append(question)
+        if isinstance(self.plan_or_error, Exception):
+            raise self.plan_or_error
+        return self.plan_or_error

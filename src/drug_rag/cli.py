@@ -307,6 +307,13 @@ class Search(BaseModel):
         if result.section_filter is not None:
             sections = ", ".join(result.section_filter) or "none"
             print(f"Sections: {sections}, plus boxed warnings")
+        if result.unindexed and not result.hits:
+            print("Not searched: the question names only drugs that aren't indexed.")
+        if len(result.search_texts) > 1:
+            how = "planned" if result.planned else "one per drug"
+            print(f"Searches ({how}):")
+            for text in result.search_texts:
+                print(f"  - {text}")
         for rank, hit in enumerate(result.hits, start=1):
             m = hit.metadata
             heading = hit.text.split("\n", 1)[0]

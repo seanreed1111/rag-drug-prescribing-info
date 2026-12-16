@@ -36,7 +36,7 @@ class Embedder(Protocol):
 
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
 
-    async def embed_query(self, text: str) -> list[float]: ...
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]: ...
 
 
 class CohereEmbedder:
@@ -96,9 +96,9 @@ class CohereEmbedder:
             vectors.extend(await self._embed(batch, "search_document"))
         return vectors
 
-    async def embed_query(self, text: str) -> list[float]:
-        (vector,) = await self._embed([text], "search_query")
-        return vector
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        """Search vectors for one question or its sub-questions, in one call."""
+        return await self._embed(texts, "search_query")
 
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -125,5 +125,5 @@ class HashingEmbedder:
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [self._vector(t) for t in texts]
 
-    async def embed_query(self, text: str) -> list[float]:
-        return self._vector(text)
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self._vector(t) for t in texts]

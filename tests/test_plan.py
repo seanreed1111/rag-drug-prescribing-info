@@ -269,7 +269,7 @@ async def test_a_filter_matching_no_section_is_dropped(
     embedder = HashingEmbedder()
     store = _store(settings)
     await ingest(_catalog("examplol"), manifest, settings, embedder, store)
-    vector = await embedder.embed_query("storage")
+    (vector,) = await embedder.embed_queries(["storage"])
     every = store.query(vector, k=5, slugs=["examplol"])
     assert (
         store.query(vector, k=5, slugs=["examplol"], sections=SectionFilter(("16",)))

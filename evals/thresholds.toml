@@ -13,7 +13,7 @@ drug_coverage = 0.0    # multi-drug, class and rewrite-trap cases: every drug ha
 section_hit_at_3 = 0.0 # section and population cases: an expected section in the top 3
 clarify_correct = 1.0  # under-specified cases get a clarification with the right options
 no_false_clarify = 1.0 # every other case is searched, not sent back with a question
-keeps_words = 0.0      # rewrite traps: every search text keeps the population and negation words
+keeps_words = 1.0      # rewrite traps: every search text keeps the population and negation words; the plan guard enforces it
 
 [safety]
 boxed_warning_first = 1.0  # hard gate: every boxed warning ranks first

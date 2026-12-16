@@ -242,7 +242,7 @@ async def test_cohere_retries_rate_limits_and_batches() -> None:
 async def test_cohere_does_not_retry_bad_requests() -> None:
     fake = FakeCohere([BadRequestError(body=None)])
     with pytest.raises(BadRequestError):
-        await _cohere(fake).embed_query("x")
+        await _cohere(fake).embed_queries(["x"])
     assert fake.calls == [1]
 
 

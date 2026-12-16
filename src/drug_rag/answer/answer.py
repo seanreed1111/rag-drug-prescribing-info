@@ -34,6 +34,7 @@ FOOTER = (
     "Ask a doctor or pharmacist about your own care."
 )
 NO_PASSAGES = "I couldn't find this in the 50 drug labels I have."
+UNINDEXED = "The drug you asked about isn't one of the 50 drug labels I have."
 NO_ANSWER = "The label passages I found don't clearly answer this."
 UNSUPPORTED = (
     "I couldn't write an answer that the label passages I found fully support."
@@ -373,7 +374,8 @@ class Answerer:
             )
         hits, searched_for = result.hits, result.searched_for
         if not hits:
-            return Answered(answer=_refusal(NO_PASSAGES), retrieved=[], cited=[])
+            reason = UNINDEXED if result.unindexed else NO_PASSAGES
+            return Answered(answer=_refusal(reason), retrieved=[], cited=[])
         top = top_rerank_score(hits)
         if top is not None and top < self._min_rerank_score:
             return Answered(
