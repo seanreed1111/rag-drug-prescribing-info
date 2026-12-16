@@ -326,5 +326,9 @@ def test_answer_dataset_loads() -> None:
     refusals = [
         c for c in cases.cases if c.metadata is not None and c.metadata.should_refuse
     ]
-    assert len(cases.cases) == 24
+    clarify = [
+        c for c in cases.cases if c.metadata is not None and c.metadata.should_clarify
+    ]
+    assert len(cases.cases) == 31
     assert len(refusals) == 20
+    assert len(clarify) == 2

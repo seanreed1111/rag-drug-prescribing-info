@@ -102,7 +102,10 @@ def check_cases(
         if meta is None:
             problems.append(f"{case.name}: no metadata")
             continue
-        for slug in meta.expect.slugs:
+        expect = meta.expect
+        if expect is None:
+            continue
+        for slug in expect.slugs:
             if slug not in known:
                 problems.append(f"{case.name}: {slug} is not in labels.toml")
                 continue
@@ -120,18 +123,28 @@ def check_cases(
             continue
         present = [
             c
-            for slug in meta.expect.slugs
+            for slug in expect.slugs
             for c in chunks.get(slug, [])
-            if meta.expect.matches(
+            if expect.matches(
                 RetrievedChunk(id=c.id, text=c.text, metadata=c.metadata, distance=0)
             )
         ]
-        downloaded = any(s in chunks for s in meta.expect.slugs)
+        downloaded = any(s in chunks for s in expect.slugs)
         if downloaded and not present:
             problems.append(f"{case.name}: no chunk matches the expected section")
+        if expect.requires_all_slugs:
+            missing = sorted(
+                s
+                for s in expect.slugs
+                if s in chunks and s not in {c.metadata.slug for c in present}
+            )
+            if missing:
+                problems.append(
+                    f"{case.name}: no chunk matches the expected section for {missing}"
+                )
         if (
             downloaded
-            and meta.expect.boxed_warning
+            and expect.boxed_warning
             and not any(c.metadata.loinc_code == BOXED_WARNING for c in present)
         ):
             problems.append(f"{case.name}: label has no boxed warning chunk")

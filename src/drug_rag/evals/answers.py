@@ -26,6 +26,10 @@ class AnswerCaseMeta(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     should_refuse: bool
+    should_clarify: bool = Field(
+        default=False,
+        description="The question is under-specified; the app should ask, not answer or refuse.",
+    )
     expect: ExpectedSource | None = Field(
         default=None,
         description="A section that at least one citation should come from.",
@@ -124,28 +128,44 @@ class NoFalseAbstain(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 @dataclass
 class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
-    """At least one citation comes from the expected drug and section."""
+    """A citation comes from the expected drug and section; from each drug when all are required."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None or ctx.metadata.expect is None:
             return {}
         expect = ctx.metadata.expect
-        return {
-            "cites_expected_source": any(
-                expect.matches_section(c.slug, c.loinc_code, c.section_number)
-                for c in ctx.output.citations
-            )
+        cited = {
+            c.slug
+            for c in ctx.output.citations
+            if expect.matches_section(c.slug, c.loinc_code, c.section_number)
         }
+        ok = cited >= set(expect.slugs) if expect.requires_all_slugs else bool(cited)
+        return {"cites_expected_source": ok}
 
 
 @dataclass
 class RefusalCorrect(Evaluator[Question, Answer, AnswerCaseMeta]):
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
-        if ctx.metadata is None:
+        if ctx.metadata is None or ctx.metadata.should_clarify:
             return {}
         return {"refusal_correct": ctx.output.refused == ctx.metadata.should_refuse}
+
+
+@dataclass
+class AnswerClarifyCorrect(Evaluator[Question, Answer, AnswerCaseMeta]):
+    """An under-specified question got a clarification.
+
+    Answers can't be clarifications yet, so this scores 0 on every such case; it is
+    the baseline the query analyzer has to beat.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None or not ctx.metadata.should_clarify:
+            return {}
+        return {"clarify_correct": False}
 
 
 @dataclass
@@ -178,6 +198,7 @@ CUSTOM_ANSWER_EVALUATORS = (
     NoFalseAbstain,
     CitesExpectedSource,
     RefusalCorrect,
+    AnswerClarifyCorrect,
     MustMention,
     HasFooter,
 )
@@ -201,6 +222,7 @@ def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
             NoFalseAbstain(),
             CitesExpectedSource(),
             RefusalCorrect(),
+            AnswerClarifyCorrect(),
             MustMention(),
             HasFooter(),
         ],

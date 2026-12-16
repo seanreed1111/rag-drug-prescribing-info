@@ -110,9 +110,9 @@ Pydantic Evals suites in `src/drug_rag/evals/`, datasets in `evals/datasets/`, g
 
 | Suite | Checks | Runs |
 |---|---|---|
-| retrieval, safety | the expected label section is retrieved; the boxed warning comes first | `src/drug_rag/evals/suites.py::109` |
-| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, refusals are right, footer present | `src/drug_rag/evals/suites.py::126` |
-| faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::144` |
+| retrieval, safety | the expected label section is retrieved; the boxed warning comes first; every drug of a multi-drug question has a passage in the top 6 (`drug_coverage`); section and population questions find their section in the top 3 (`section_hit_at_3`); under-specified questions get a clarification and others don't (`clarify_correct`, `no_false_clarify`); rewrites keep the question's population and negation words (`keeps_words`) | `src/drug_rag/evals/suites.py::122` |
+| answers | citations exist, quotes are in their chunks, DailyMed links match their set IDs, answers pass the runtime checks (and how often on the first try), the rerank floor refuses at most 2% of answerable questions, refusals are right, footer present | `src/drug_rag/evals/suites.py::152` |
+| faithfulness | an LLM judge checks each claim against its cited passages; gates only after calibration | `src/drug_rag/evals/suites.py::157` |
 
 ### Calibrating the faithfulness judge
 

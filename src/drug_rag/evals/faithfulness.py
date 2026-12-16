@@ -291,11 +291,15 @@ def faithfulness_cases(
     cases = [
         c
         for c in answers.cases
-        if c.metadata is not None and not c.metadata.should_refuse
+        if c.metadata is not None
+        and not c.metadata.should_refuse
+        and not c.metadata.should_clarify
     ]
     seen = {c.inputs.text for c in cases}
     for c in retrieval.cases:
-        if c.inputs.text in seen:
+        if c.inputs.text in seen or (
+            c.metadata is not None and c.metadata.expect is None
+        ):
             continue
         seen.add(c.inputs.text)
         cases.append(

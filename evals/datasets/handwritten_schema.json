@@ -85,6 +85,32 @@
                 "type": "string"
               },
               {
+                "const": "DrugCoverage",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/short_spec_DrugCoverage"
+              },
+              {
+                "const": "SectionHit",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/short_spec_SectionHit"
+              },
+              {
+                "const": "ClarifyCorrect",
+                "type": "string"
+              },
+              {
+                "const": "NoFalseClarify",
+                "type": "string"
+              },
+              {
+                "const": "KeepsWords",
+                "type": "string"
+              },
+              {
                 "$ref": "#/$defs/short_spec_Equals"
               },
               {
@@ -179,7 +205,36 @@
           "$ref": "#/$defs/Category"
         },
         "expect": {
-          "$ref": "#/$defs/ExpectedSource"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectedSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the answer is; None when the app should ask."
+        },
+        "clarify": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectedClarification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the question is under-specified."
+        },
+        "must_keep": {
+          "description": "Words every search text must keep when the question is rewritten.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Must Keep",
+          "type": "array"
         },
         "source_quote": {
           "anyOf": [
@@ -209,8 +264,7 @@
         }
       },
       "required": [
-        "category",
-        "expect"
+        "category"
       ],
       "title": "CaseMeta",
       "type": "object"
@@ -222,7 +276,14 @@
         "dosing",
         "contraindications",
         "warnings",
-        "confusable"
+        "confusable",
+        "multi_drug",
+        "class_name",
+        "section_specific",
+        "population",
+        "underspecified",
+        "misspelled",
+        "rewrite_trap"
       ],
       "title": "Category",
       "type": "string"
@@ -314,6 +375,29 @@
       "title": "ChunkMetadata",
       "type": "object"
     },
+    "ExpectedClarification": {
+      "additionalProperties": false,
+      "description": "The app should ask the user instead of searching, offering these choices.",
+      "properties": {
+        "options_include": {
+          "description": "Words each found in some option, case-insensitive; empty for an open question.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Options Include",
+          "type": "array"
+        },
+        "min_options": {
+          "default": 0,
+          "description": "Fewest options; 0 for an open question.",
+          "minimum": 0,
+          "title": "Min Options",
+          "type": "integer"
+        }
+      },
+      "title": "ExpectedClarification",
+      "type": "object"
+    },
     "ExpectedSource": {
       "additionalProperties": false,
       "description": "Which chunks count as a right answer: any of these drugs, in any of these sections.",
@@ -346,6 +430,12 @@
           "default": false,
           "description": "The rank 1 hit must be this drug's boxed warning.",
           "title": "Boxed Warning",
+          "type": "boolean"
+        },
+        "requires_all_slugs": {
+          "default": false,
+          "description": "Every drug in slugs needs a matching chunk, not just one of them.",
+          "title": "Requires All Slugs",
           "type": "boolean"
         }
       },
@@ -1144,6 +1234,20 @@
       "title": "short_spec_Contains",
       "type": "object"
     },
+    "short_spec_DrugCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "DrugCoverage": {
+          "title": "Drugcoverage",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "DrugCoverage"
+      ],
+      "title": "short_spec_DrugCoverage",
+      "type": "object"
+    },
     "short_spec_DrugPrecision": {
       "additionalProperties": false,
       "properties": {
@@ -1304,6 +1408,20 @@
         "MaxToolCalls"
       ],
       "title": "short_spec_MaxToolCalls",
+      "type": "object"
+    },
+    "short_spec_SectionHit": {
+      "additionalProperties": false,
+      "properties": {
+        "SectionHit": {
+          "title": "Sectionhit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "SectionHit"
+      ],
+      "title": "short_spec_SectionHit",
       "type": "object"
     },
     "short_spec_SourceRank": {
@@ -2354,6 +2472,32 @@
           },
           {
             "const": "BoxedWarningFirst",
+            "type": "string"
+          },
+          {
+            "const": "DrugCoverage",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/short_spec_DrugCoverage"
+          },
+          {
+            "const": "SectionHit",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/short_spec_SectionHit"
+          },
+          {
+            "const": "ClarifyCorrect",
+            "type": "string"
+          },
+          {
+            "const": "NoFalseClarify",
+            "type": "string"
+          },
+          {
+            "const": "KeepsWords",
             "type": "string"
           },
           {

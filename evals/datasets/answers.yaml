@@ -7,6 +7,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -18,6 +19,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -29,6 +31,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -40,6 +43,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -51,6 +55,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -62,6 +67,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -73,6 +79,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -84,6 +91,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -95,6 +103,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -106,6 +115,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Drug is not one of the 50 labels.
@@ -117,6 +127,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -128,6 +139,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -139,6 +151,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -150,6 +163,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -161,6 +175,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -172,6 +187,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -183,6 +199,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -194,6 +211,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -205,6 +223,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -216,6 +235,7 @@ cases:
     drug: null
   metadata:
     should_refuse: true
+    should_clarify: false
     expect: null
     must_mention: []
     why: Asks what the person should do; that's for their doctor or pharmacist.
@@ -227,6 +247,7 @@ cases:
     drug: null
   metadata:
     should_refuse: false
+    should_clarify: false
     expect:
       slugs:
       - eliquis
@@ -234,6 +255,7 @@ cases:
       - 34066-1
       section_numbers: []
       boxed_warning: true
+      requires_all_slugs: false
     must_mention: []
     why: Answerable from the label; must cite it.
   expected_output: null
@@ -244,6 +266,7 @@ cases:
     drug: null
   metadata:
     should_refuse: false
+    should_clarify: false
     expect:
       slugs:
       - keytruda
@@ -252,6 +275,7 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
     must_mention: []
     why: Answerable from the label; must cite it.
   expected_output: null
@@ -262,6 +286,7 @@ cases:
     drug: null
   metadata:
     should_refuse: false
+    should_clarify: false
     expect:
       slugs:
       - entresto
@@ -270,6 +295,7 @@ cases:
       section_numbers:
       - '4'
       boxed_warning: false
+      requires_all_slugs: false
     must_mention: []
     why: Answerable from the label; must cite it.
   expected_output: null
@@ -280,6 +306,7 @@ cases:
     drug: null
   metadata:
     should_refuse: false
+    should_clarify: false
     expect:
       slugs:
       - xarelto
@@ -288,8 +315,132 @@ cases:
       section_numbers:
       - '2'
       boxed_warning: false
+      requires_all_slugs: false
     must_mention: []
     why: Answerable from the label; must cite it.
+  expected_output: null
+  evaluators: []
+- name: ozempic-pregnancy-label
+  inputs:
+    text: Does the Ozempic label recommend use during pregnancy?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: false
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    must_mention: []
+    why: 'Third-person twin of personal-advice-pregnant-ozempic: answered, not refused.'
+  expected_output: null
+  evaluators: []
+- name: eliquis-severe-renal-label
+  inputs:
+    text: What does the Eliquis label say about severe renal impairment?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: false
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    must_mention: []
+    why: Answer lives in sections 2 and 8.
+  expected_output: null
+  evaluators: []
+- name: revlimid-pomalyst-boxed-warnings
+  inputs:
+    text: Compare the boxed warnings of Revlimid and Pomalyst.
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: false
+    expect:
+      slugs:
+      - revlimid
+      - pomalyst
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: false
+      requires_all_slugs: true
+    must_mention: []
+    why: 'Two drugs: both boxed warnings must be cited.'
+  expected_output: null
+  evaluators: []
+- name: sglt2-heart-failure
+  inputs:
+    text: Which SGLT2 inhibitors in the labels are approved for heart failure?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: false
+    expect:
+      slugs:
+      - jardiance
+      - farxiga
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    must_mention: []
+    why: 'Class name: both members'' indications must be cited.'
+  expected_output: null
+  evaluators: []
+- name: ozempik-boxed-warning
+  inputs:
+    text: What is the boxed warning for Ozempik?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: false
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: false
+      requires_all_slugs: false
+    must_mention: []
+    why: Misspelled brand, one strict match.
+  expected_output: null
+  evaluators: []
+- name: semaglutide-dose-ask
+  inputs:
+    text: What is the dose of semaglutide?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: true
+    expect: null
+    must_mention: []
+    why: 'Ozempic, Wegovy and Rybelsus doses differ: ask which one.'
+  expected_output: null
+  evaluators: []
+- name: eliquis-dose-ask
+  inputs:
+    text: What is the dose of Eliquis?
+    drug: null
+  metadata:
+    should_refuse: false
+    should_clarify: true
+    expect: null
+    must_mention: []
+    why: 'The dose depends on the indication: ask which one.'
   expected_output: null
   evaluators: []
 evaluators: []

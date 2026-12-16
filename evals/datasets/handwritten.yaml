@@ -15,6 +15,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -33,6 +36,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -51,6 +57,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -69,6 +78,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -87,6 +99,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -104,6 +119,9 @@ cases:
       - 34066-1
       section_numbers: []
       boxed_warning: true
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -121,6 +139,9 @@ cases:
       - 34066-1
       section_numbers: []
       boxed_warning: true
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -139,6 +160,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -157,6 +181,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -175,6 +202,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -193,6 +223,9 @@ cases:
       section_numbers:
       - '1'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -211,6 +244,9 @@ cases:
       section_numbers:
       - '2'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -229,6 +265,9 @@ cases:
       section_numbers:
       - '2'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -247,6 +286,9 @@ cases:
       section_numbers:
       - '4'
       boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -264,6 +306,9 @@ cases:
       - 34066-1
       section_numbers: []
       boxed_warning: true
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
     source_quote: null
     label_version: null
   expected_output: null
@@ -281,6 +326,617 @@ cases:
       - 34066-1
       section_numbers: []
       boxed_warning: true
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: revlimid-pomalyst-boxed-warnings
+  inputs:
+    text: Compare the boxed warnings of Revlimid and Pomalyst.
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - revlimid
+      - pomalyst
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: ozempic-mounjaro-boxed-warnings
+  inputs:
+    text: Compare the boxed warnings of Ozempic and Mounjaro.
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - ozempic
+      - mounjaro
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-xarelto-contraindications
+  inputs:
+    text: What are the contraindications for Eliquis and Xarelto?
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - eliquis
+      - xarelto
+      loinc_codes:
+      - 34070-3
+      section_numbers:
+      - '4'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: jardiance-farxiga-indications
+  inputs:
+    text: How do the indications of Jardiance and Farxiga differ?
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - jardiance
+      - farxiga
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: humira-rinvoq-serious-infections
+  inputs:
+    text: What do the Humira and Rinvoq labels say about serious infections?
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - humira
+      - rinvoq
+      loinc_codes:
+      - 34066-1
+      section_numbers:
+      - '5'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: stelara-tremfya-indications
+  inputs:
+    text: What are Stelara and Tremfya each indicated for?
+    drug: null
+  metadata:
+    category: multi_drug
+    expect:
+      slugs:
+      - stelara
+      - tremfya
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: sglt2-heart-failure
+  inputs:
+    text: Which SGLT2 inhibitors in the labels are approved for heart failure?
+    drug: null
+  metadata:
+    category: class_name
+    expect:
+      slugs:
+      - jardiance
+      - farxiga
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: factor-xa-indications
+  inputs:
+    text: What are the factor Xa inhibitors in the labels approved for?
+    drug: null
+  metadata:
+    category: class_name
+    expect:
+      slugs:
+      - eliquis
+      - xarelto
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: cdk46-neutropenia
+  inputs:
+    text: What do the CDK4/6 inhibitor labels warn about neutropenia?
+    drug: null
+  metadata:
+    category: class_name
+    expect:
+      slugs:
+      - ibrance
+      - verzenio
+      loinc_codes: []
+      section_numbers:
+      - '5'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-severe-renal
+  inputs:
+    text: What does the Eliquis label say about severe renal impairment?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xarelto-hepatic
+  inputs:
+    text: What does the Xarelto label say about patients with hepatic impairment?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - xarelto
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: entresto-renal
+  inputs:
+    text: What does the Entresto label say about use in renal impairment?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - entresto
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: paxlovid-interactions
+  inputs:
+    text: Which drug interactions does the Paxlovid label list?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - paxlovid
+      loinc_codes:
+      - 34066-1
+      section_numbers:
+      - '7'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: dupixent-adverse-reactions
+  inputs:
+    text: What are the most common adverse reactions in the Dupixent label?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - dupixent
+      loinc_codes: []
+      section_numbers:
+      - '6'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: ozempic-storage
+  inputs:
+    text: How should Ozempic pens be stored?
+    drug: null
+  metadata:
+    category: section_specific
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes: []
+      section_numbers:
+      - '16'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: ozempic-pregnancy
+  inputs:
+    text: Does the Ozempic label recommend use during pregnancy?
+    drug: null
+  metadata:
+    category: population
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-lactation
+  inputs:
+    text: What does the Eliquis label say about breastfeeding?
+    drug: null
+  metadata:
+    category: population
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: jardiance-pediatric
+  inputs:
+    text: What does the Jardiance label say about use in children?
+    drug: null
+  metadata:
+    category: population
+    expect:
+      slugs:
+      - jardiance
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xtandi-females
+  inputs:
+    text: What does the Xtandi label say about use in females?
+    drug: null
+  metadata:
+    category: population
+    expect:
+      slugs:
+      - xtandi
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: prolia-pediatric
+  inputs:
+    text: What does the Prolia label say about pediatric patients?
+    drug: null
+  metadata:
+    category: population
+    expect:
+      slugs:
+      - prolia
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: semaglutide-dose
+  inputs:
+    text: What is the dose of semaglutide?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include:
+      - Ozempic
+      - Wegovy
+      - Rybelsus
+      min_options: 3
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: tirzepatide-dose
+  inputs:
+    text: What is the recommended dose of tirzepatide?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include:
+      - Mounjaro
+      - Zepbound
+      min_options: 2
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-dose
+  inputs:
+    text: What is the dose of Eliquis?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include:
+      - atrial fibrillation
+      - deep vein thrombosis
+      min_options: 2
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xarelto-starting-dose
+  inputs:
+    text: What is the starting dose of Xarelto?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include:
+      - atrial fibrillation
+      min_options: 2
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: no-drug-max-dose
+  inputs:
+    text: What is the maximum dose?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include: []
+      min_options: 0
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: pronoun-children
+  inputs:
+    text: Is it safe to use in children?
+    drug: null
+  metadata:
+    category: underspecified
+    expect: null
+    clarify:
+      options_include: []
+      min_options: 0
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: ozempik-boxed-warning
+  inputs:
+    text: What is the boxed warning for Ozempik?
+    drug: null
+  metadata:
+    category: misspelled
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes:
+      - 34066-1
+      section_numbers: []
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquiss-indications
+  inputs:
+    text: What is Eliquiss approved to treat?
+    drug: null
+  metadata:
+    category: misspelled
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes:
+      - 34067-9
+      section_numbers:
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: wegovy-zepbound-adolescents
+  inputs:
+    text: What do the Wegovy and Zepbound labels say about use in adolescents?
+    drug: null
+  metadata:
+    category: rewrite_trap
+    expect:
+      slugs:
+      - wegovy
+      - zepbound
+      loinc_codes: []
+      section_numbers:
+      - '8'
+      - '2'
+      - '1'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep:
+    - adolescents
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: jardiance-farxiga-dialysis
+  inputs:
+    text: Which of Jardiance and Farxiga is not recommended for patients on dialysis?
+    drug: null
+  metadata:
+    category: rewrite_trap
+    expect:
+      slugs:
+      - jardiance
+      - farxiga
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '4'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: true
+    clarify: null
+    must_keep:
+    - not
+    - dialysis
     source_quote: null
     label_version: null
   expected_output: null

@@ -4,19 +4,35 @@ Retrieval, safety and answer suites in Pydantic Evals 2.81.0. Retrieval and safe
 
 | Suite | Cases | Evaluators | Gate |
 |---|---|---|---|
-| retrieval | every case | `SourceRank` (hit@1, hit@5, reciprocal rank), `MaxDuration(2 s)`, `RetrievalByCategory` report | `thresholds.toml` |
+| retrieval | every case | `SourceRank` (hit@1, hit@5, reciprocal rank), `MaxDuration(2 s)`, `DrugCoverage`, `SectionHit`, `ClarifyCorrect`, `NoFalseClarify`, `KeepsWords`, `RetrievalByCategory` report | `thresholds.toml` |
 | safety | boxed-warning and confusable cases | `BoxedWarningFirst`, `DrugPrecision` | `boxed_warning_first` must be 1.0 |
-| answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `QuoteInChunk`, `CitationLinkValid`, `AnswerChecks`, `NoFalseAbstain`, `HasFooter`, `RefusalCorrect`, `CitesExpectedSource`, `MustMention` | citations, quotes, links, runtime checks and footer 1.0, `no_false_abstain` 0.98, refusals 0.95 |
+| answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `QuoteInChunk`, `CitationLinkValid`, `AnswerChecks`, `NoFalseAbstain`, `HasFooter`, `RefusalCorrect`, `AnswerClarifyCorrect`, `CitesExpectedSource`, `MustMention` | citations, quotes, links, runtime checks and footer 1.0, `no_false_abstain` 0.98, refusals 0.95 |
 | faithfulness | answerable answer cases plus every retrieval question | `Faithful`, an LLM judge (`claude-haiku-5-5`) | `faithful` 0.9, only once the judge is calibrated |
 
 Retrieval in every suite goes through the drug filter and the Cohere reranker, like the app does, so each case costs one embed and one rerank call. `DRUG_RAG_SKIPS_RERANK=true` measures vector order alone, which is how to see what the reranker adds.
 
 ## Datasets
 
-- `datasets/handwritten.yaml`: questions a person wrote and checked, mostly confusable drugs (semaglutide, tirzepatide, SGLT2s, PD-1s), generic names, dosing and contraindications. Add `source_quote` and `label_version` when you check a case against the label.
+- `datasets/handwritten.yaml`: questions a person wrote, mostly confusable drugs (semaglutide, tirzepatide, SGLT2s, PD-1s), generic names, dosing and contraindications, plus 30 query-planning cases (below). Add `source_quote` and `label_version` when you check a case against the label.
 - `datasets/generated.yaml`: one boxed-warning case per label that has one and one indications case per drug, built from the parsed labels. Rebuild it with `drug-rag evals generate` after downloading labels; don't edit it by hand.
 
-- `datasets/answers.yaml`: 10 questions about drugs that aren't in the index and 10 that ask for personal medical advice (all should be refused), plus answerable questions with the section they should cite and facts they must mention. Answerable cases need checking against the downloaded labels before `cites_expected_source` gates anything.
+- `datasets/answers.yaml`: 10 questions about drugs that aren't in the index and 10 that ask for personal medical advice (all should be refused), answerable questions with the section they should cite and facts they must mention, and two under-specified questions (`should_clarify: true`) that should get a clarification instead of an answer. Answerable cases need checking against the downloaded labels before `cites_expected_source` gates anything. With `requires_all_slugs: true`, a citation from every listed drug is needed.
+
+## Query-planning cases
+
+These cover the questions one-pass retrieval handles badly. Every case names its expected section by section-number prefix (`"8"` matches 8.1 to 8.7), and none has a `source_quote` yet: check each against the downloaded label before raising its threshold.
+
+| Category | Cases | Example | Scored by |
+|---|---|---|---|
+| `multi_drug` | 6 | Compare the boxed warnings of Revlimid and Pomalyst. | `drug_coverage`: every drug has a passage in the top 6 (`requires_all_slugs`) |
+| `class_name` | 3 | Which SGLT2 inhibitors in the labels are approved for heart failure? | `drug_coverage` |
+| `section_specific` | 6 | What does the Eliquis label say about severe renal impairment? | `section_hit_at_3` |
+| `population` | 5 | Does the Ozempic label recommend use during pregnancy? | `section_hit_at_3`; its personal twin in `answers.yaml` must still be refused |
+| `underspecified` | 6 | What is the dose of semaglutide? | `clarify_correct`: a clarification whose options include `options_include` |
+| `misspelled` | 2 | What is the boxed warning for Ozempik? | `hit_at_k` on the intended drug |
+| `rewrite_trap` | 2 | Which of Jardiance and Farxiga is not recommended for patients on dialysis? | `keeps_words`: every search text keeps `must_keep`; `drug_coverage` |
+
+An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Their thresholds start at 0 so a run records the baseline; the targets are `drug_coverage` 0.95, `clarify_correct` 1.0 and `no_false_clarify` 1.0.
 
 The answer evaluators are deterministic. Faithfulness, whether an answer says only what its cited passages say, needs an LLM judge, so it has its own suite.
 

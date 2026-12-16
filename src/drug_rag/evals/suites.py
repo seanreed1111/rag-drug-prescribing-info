@@ -24,8 +24,13 @@ from drug_rag.evals.cases import (
 from drug_rag.evals.faithfulness import build_faithfulness_suite
 from drug_rag.evals.evaluators import (
     BoxedWarningFirst,
+    ClarifyCorrect,
+    DrugCoverage,
     DrugPrecision,
+    KeepsWords,
+    NoFalseClarify,
     RetrievalByCategory,
+    SectionHit,
     SourceRank,
 )
 from drug_rag.index.search import Question, RetrievalResult, RetrieveFn
@@ -70,7 +75,15 @@ def build_suite(
         return Dataset[Question, RetrievalResult, CaseMeta](
             name="retrieval",
             cases=list(cases.cases),
-            evaluators=[SourceRank(k=k), MaxDuration(seconds=2.0)],
+            evaluators=[
+                SourceRank(k=k),
+                MaxDuration(seconds=2.0),
+                DrugCoverage(),
+                SectionHit(),
+                ClarifyCorrect(),
+                NoFalseClarify(),
+                KeepsWords(),
+            ],
             report_evaluators=[RetrievalByCategory()],
         )
     return Dataset[Question, RetrievalResult, CaseMeta](
