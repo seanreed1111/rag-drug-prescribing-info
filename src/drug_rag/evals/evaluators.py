@@ -14,7 +14,11 @@ from pydantic_evals.evaluators import (
 )
 from pydantic_evals.reporting.analyses import ReportAnalysis, ScalarResult, TableResult
 
-from drug_rag.evals.cases import CaseMeta, Category
+from drug_rag.evals.cases import (
+    SECTION_CATEGORIES,
+    CaseMeta,
+    Category,
+)
 from drug_rag.index.search import Question, RetrievalResult
 
 type Ctx = EvaluatorContext[Question, RetrievalResult, CaseMeta]
@@ -28,13 +32,14 @@ class SourceRank(Evaluator[Question, RetrievalResult, CaseMeta]):
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, float]:
-        if ctx.metadata is None:
+        if ctx.metadata is None or ctx.metadata.expect is None:
             return {}
+        expect = ctx.metadata.expect
         rank = next(
             (
                 i
                 for i, hit in enumerate(ctx.output.hits[: self.k], start=1)
-                if ctx.metadata.expect.matches(hit)
+                if expect.matches(hit)
             ),
             None,
         )
@@ -53,12 +58,17 @@ class DrugPrecision(Evaluator[Question, RetrievalResult, CaseMeta]):
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, float]:
-        if ctx.metadata is None or ctx.metadata.category is not Category.CONFUSABLE:
+        meta = ctx.metadata
+        if (
+            meta is None
+            or meta.expect is None
+            or meta.category is not Category.CONFUSABLE
+        ):
             return {}
         hits = ctx.output.hits[: self.k]
         if not hits:
             return {"drug_precision": 0.0}
-        right = sum(h.metadata.slug in ctx.metadata.expect.slugs for h in hits)
+        right = sum(h.metadata.slug in meta.expect.slugs for h in hits)
         return {"drug_precision": right / len(hits)}
 
 
@@ -68,12 +78,94 @@ class BoxedWarningFirst(Evaluator[Question, RetrievalResult, CaseMeta]):
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
-        if ctx.metadata is None or not ctx.metadata.expect.boxed_warning:
+        expect = ctx.metadata.expect if ctx.metadata is not None else None
+        if expect is None or not expect.boxed_warning:
             return {}
         hits = ctx.output.hits
+        return {"boxed_warning_first": bool(hits) and expect.is_boxed_warning(hits[0])}
+
+
+@dataclass
+class DrugCoverage(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """Every expected drug has a matching passage in the top k. Multi-drug cases only."""
+
+    k: int = 6
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        meta = ctx.metadata
+        if meta is None or meta.expect is None or not meta.expect.requires_all_slugs:
+            return {}
+        covered = meta.expect.covered(ctx.output.hits[: self.k])
+        return {"drug_coverage": covered >= set(meta.expect.slugs)}
+
+
+@dataclass
+class SectionHit(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """An expected section is in the top k. Section and population cases only."""
+
+    k: int = 3
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        meta = ctx.metadata
+        if (
+            meta is None
+            or meta.expect is None
+            or meta.category not in SECTION_CATEGORIES
+        ):
+            return {}
+        hits = ctx.output.hits[: self.k]
+        return {"section_hit_at_3": any(meta.expect.matches(h) for h in hits)}
+
+
+@dataclass
+class ClarifyCorrect(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """An under-specified question was answered with a clarification.
+
+    Retrieval can't ask the user yet, so this scores 0 on every such case; it records
+    the baseline the query analyzer has to beat.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None or ctx.metadata.clarify is None:
+            return {}
+        return {"clarify_correct": False}
+
+
+@dataclass
+class NoFalseClarify(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """A question that names what it needs was searched, not sent back with a question."""
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None or ctx.metadata.clarify is not None:
+            return {}
+        return {"no_false_clarify": True}
+
+
+@dataclass
+class KeepsWords(Evaluator[Question, RetrievalResult, CaseMeta]):
+    """Every text the search embedded keeps the question's key words. Rewrite traps only.
+
+    Reads the ``search_texts`` attribute when the retrieval path sets one; otherwise
+    the question itself was searched, which keeps every word.
+    """
+
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if ctx.metadata is None or not ctx.metadata.must_keep:
+            return {}
+        texts = [
+            str(t) for t in ctx.attributes.get("search_texts") or [ctx.inputs.text]
+        ]
         return {
-            "boxed_warning_first": bool(hits)
-            and ctx.metadata.expect.is_boxed_warning(hits[0])
+            "keeps_words": all(
+                word.lower() in text.lower()
+                for word in ctx.metadata.must_keep
+                for text in texts
+            )
         }
 
 
@@ -108,5 +200,14 @@ class RetrievalByCategory(ReportEvaluator[Question, RetrievalResult, CaseMeta]):
         return [table, mrr]
 
 
-CUSTOM_EVALUATORS = (SourceRank, DrugPrecision, BoxedWarningFirst)
+CUSTOM_EVALUATORS = (
+    SourceRank,
+    DrugPrecision,
+    BoxedWarningFirst,
+    DrugCoverage,
+    SectionHit,
+    ClarifyCorrect,
+    NoFalseClarify,
+    KeepsWords,
+)
 CUSTOM_REPORT_EVALUATORS = (RetrievalByCategory,)

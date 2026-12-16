@@ -3,10 +3,20 @@
     "Answer": {
       "properties": {
         "text": {
+          "description": "The whole answer, or the refusal, plus the footer.",
           "title": "Text",
           "type": "string"
         },
+        "sentences": {
+          "description": "The answer sentence by sentence; empty when refused.",
+          "items": {
+            "$ref": "#/$defs/CitedSentence"
+          },
+          "title": "Sentences",
+          "type": "array"
+        },
         "citations": {
+          "description": "Every citation in the sentences, once each.",
           "items": {
             "$ref": "#/$defs/Citation"
           },
@@ -20,6 +30,7 @@
       },
       "required": [
         "text",
+        "sentences",
         "citations",
         "refused"
       ],
@@ -31,6 +42,12 @@
       "properties": {
         "should_refuse": {
           "title": "Should Refuse",
+          "type": "boolean"
+        },
+        "should_clarify": {
+          "default": false,
+          "description": "The question is under-specified; the app should ask, not answer or refuse.",
+          "title": "Should Clarify",
           "type": "boolean"
         },
         "expect": {
@@ -144,11 +161,31 @@
                 "type": "string"
               },
               {
+                "const": "QuoteInChunk",
+                "type": "string"
+              },
+              {
+                "const": "CitationLinkValid",
+                "type": "string"
+              },
+              {
+                "const": "AnswerChecks",
+                "type": "string"
+              },
+              {
+                "const": "NoFalseAbstain",
+                "type": "string"
+              },
+              {
                 "const": "CitesExpectedSource",
                 "type": "string"
               },
               {
                 "const": "RefusalCorrect",
+                "type": "string"
+              },
+              {
+                "const": "AnswerClarifyCorrect",
                 "type": "string"
               },
               {
@@ -248,6 +285,7 @@
       "type": "object"
     },
     "Citation": {
+      "description": "One cited range of label paragraphs.",
       "properties": {
         "chunk_id": {
           "title": "Chunk Id",
@@ -266,8 +304,15 @@
           "type": "string"
         },
         "version": {
+          "description": "The label version that was indexed.",
           "title": "Version",
           "type": "integer"
+        },
+        "effective_date": {
+          "description": "Effective date of that version.",
+          "format": "date",
+          "title": "Effective Date",
+          "type": "string"
         },
         "loinc_code": {
           "title": "Loinc Code",
@@ -288,6 +333,16 @@
           "description": "Section heading path, e.g. 5 WARNINGS > 5.1 Bleeding Risk.",
           "title": "Section",
           "type": "string"
+        },
+        "quote": {
+          "description": "The cited label text, word for word.",
+          "title": "Quote",
+          "type": "string"
+        },
+        "dailymed_url": {
+          "description": "The label on DailyMed, which shows its current version.",
+          "title": "Dailymed Url",
+          "type": "string"
         }
       },
       "required": [
@@ -296,11 +351,35 @@
         "brand",
         "set_id",
         "version",
+        "effective_date",
         "loinc_code",
         "section_number",
-        "section"
+        "section",
+        "quote",
+        "dailymed_url"
       ],
       "title": "Citation",
+      "type": "object"
+    },
+    "CitedSentence": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "title": "Citations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text",
+        "citations"
+      ],
+      "title": "CitedSentence",
       "type": "object"
     },
     "ExpectedSource": {
@@ -335,6 +414,12 @@
           "default": false,
           "description": "The rank 1 hit must be this drug's boxed warning.",
           "title": "Boxed Warning",
+          "type": "boolean"
+        },
+        "requires_all_slugs": {
+          "default": false,
+          "description": "Every drug in slugs needs a matching chunk, not just one of them.",
+          "title": "Requires All Slugs",
           "type": "boolean"
         }
       },
@@ -2231,11 +2316,31 @@
             "type": "string"
           },
           {
+            "const": "QuoteInChunk",
+            "type": "string"
+          },
+          {
+            "const": "CitationLinkValid",
+            "type": "string"
+          },
+          {
+            "const": "AnswerChecks",
+            "type": "string"
+          },
+          {
+            "const": "NoFalseAbstain",
+            "type": "string"
+          },
+          {
             "const": "CitesExpectedSource",
             "type": "string"
           },
           {
             "const": "RefusalCorrect",
+            "type": "string"
+          },
+          {
+            "const": "AnswerClarifyCorrect",
             "type": "string"
           },
           {

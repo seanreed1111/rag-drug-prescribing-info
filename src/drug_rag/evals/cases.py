@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_evals import Dataset
 
 from drug_rag.index.search import Question, RetrievalResult, RetrievedChunk
@@ -37,9 +37,18 @@ class Category(StrEnum):
     CONTRAINDICATIONS = "contraindications"
     WARNINGS = "warnings"
     CONFUSABLE = "confusable"
+    MULTI_DRUG = "multi_drug"
+    CLASS_NAME = "class_name"
+    SECTION_SPECIFIC = "section_specific"
+    POPULATION = "population"
+    UNDERSPECIFIED = "underspecified"
+    MISSPELLED = "misspelled"
+    REWRITE_TRAP = "rewrite_trap"
 
 
 SAFETY_CATEGORIES = frozenset({Category.BOXED_WARNING, Category.CONFUSABLE})
+SECTION_CATEGORIES = frozenset({Category.SECTION_SPECIFIC, Category.POPULATION})
+"""Questions about one section or population: the expected section should rank high."""
 
 
 class ExpectedSource(BaseModel):
@@ -58,6 +67,10 @@ class ExpectedSource(BaseModel):
     boxed_warning: bool = Field(
         default=False, description="The rank 1 hit must be this drug's boxed warning."
     )
+    requires_all_slugs: bool = Field(
+        default=False,
+        description="Every drug in slugs needs a matching chunk, not just one of them.",
+    )
 
     def matches(self, hit: RetrievedChunk) -> bool:
         m = hit.metadata
@@ -74,23 +87,58 @@ class ExpectedSource(BaseModel):
             number == n or number.startswith(f"{n}.") for n in self.section_numbers
         )
 
+    def covered(self, hits: list[RetrievedChunk]) -> frozenset[str]:
+        """The expected drugs that have at least one matching chunk in ``hits``."""
+        return frozenset(h.metadata.slug for h in hits if self.matches(h))
+
     def is_boxed_warning(self, hit: RetrievedChunk) -> bool:
         return (
             hit.metadata.slug in self.slugs and hit.metadata.loinc_code == BOXED_WARNING
         )
 
 
+class ExpectedClarification(BaseModel):
+    """The app should ask the user instead of searching, offering these choices."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    options_include: list[str] = Field(
+        default_factory=list,
+        description="Words each found in some option, case-insensitive; empty for an open question.",
+    )
+    min_options: int = Field(
+        default=0, ge=0, description="Fewest options; 0 for an open question."
+    )
+
+
 class CaseMeta(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     category: Category
-    expect: ExpectedSource
+    expect: ExpectedSource | None = Field(
+        default=None, description="Where the answer is; None when the app should ask."
+    )
+    clarify: ExpectedClarification | None = Field(
+        default=None, description="Set when the question is under-specified."
+    )
+    must_keep: list[str] = Field(
+        default_factory=list,
+        description="Words every search text must keep when the question is rewritten.",
+    )
     source_quote: str | None = Field(
         default=None, description="Words from the label that answer the question."
     )
     label_version: int | None = Field(
         default=None, description="Label version the case was checked against."
     )
+
+    @model_validator(mode="after")
+    def _expect_or_clarify(self) -> CaseMeta:
+        if (self.expect is None) == (self.clarify is None):
+            raise ValueError("a case sets exactly one of expect and clarify")
+        if (self.clarify is not None) != (self.category is Category.UNDERSPECIFIED):
+            raise ValueError("clarify goes with the underspecified category only")
+        return self
 
 
 type RetrievalDataset = Dataset[Question, RetrievalResult, CaseMeta]
