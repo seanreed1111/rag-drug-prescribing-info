@@ -35,6 +35,7 @@ from pydantic_settings import (
 )
 
 from drug_rag.answer.answer import FOOTER, Answer
+from drug_rag.plan.clarify import Clarification
 from drug_rag.evals.floor import (
     DEFAULT_MAX_FALSE_ABSTAIN,
     FloorPoint,
@@ -264,6 +265,21 @@ class Ingest(BaseModel):
         )
 
 
+def render_clarification(clarification: Clarification) -> str:
+    """The question, then each option with the flags that pick it."""
+    lines = [clarification.question]
+    for option in clarification.options:
+        flags = []
+        if option.drug is not None:
+            flags.append(f"--drug {option.drug!r}")
+        if option.indication is not None:
+            flags.append(f"--indication {option.indication!r}")
+        lines.append(f"- {option.label}  ({' '.join(flags)})")
+    if not clarification.options:
+        lines.append("Ask again with the drug's name in the question, or use --drug.")
+    return "\n".join(lines)
+
+
 class Search(BaseModel):
     """Show the label chunks closest to a question. Retrieval only, no answer."""
 
@@ -272,14 +288,25 @@ class Search(BaseModel):
     drug: str | None = Field(
         default=None, description="Only this drug, brand or generic, e.g. Eliquis."
     )
+    indication: str | None = Field(
+        default=None, description="What the drug is for, from a clarification."
+    )
 
     async def cli_cmd(self) -> None:
         settings = get_settings()
         result = await wiring.retriever(settings, k=self.k)(
-            Question(text=self.question, drug=self.drug)
+            Question(text=self.question, drug=self.drug, indication=self.indication)
         )
+        if result.clarification is not None:
+            print(render_clarification(result.clarification))
+            return
+        if result.searched_for:
+            print(f"Searched for: {', '.join(result.searched_for)}")
         if result.drug_filter:
             print(f"Searching only: {', '.join(result.drug_filter)}")
+        if result.section_filter is not None:
+            sections = ", ".join(result.section_filter) or "none"
+            print(f"Sections: {sections}, plus boxed warnings")
         for rank, hit in enumerate(result.hits, start=1):
             m = hit.metadata
             heading = hit.text.split("\n", 1)[0]
@@ -525,12 +552,19 @@ class EvalsCalibrate(BaseModel):
             print(f"- disagreed: {question}")
 
 
-def render_answer(answer: Answer) -> str:
+def render_answer(answer: Answer | Clarification) -> str:
     """The answer with [n] after each sentence, then each source with its quote."""
+    if isinstance(answer, Clarification):
+        return render_clarification(answer)
+    searched = (
+        [f"Searched for: {', '.join(answer.searched_for)}", ""]
+        if answer.searched_for
+        else []
+    )
     if answer.refused:
-        return answer.text
+        return "\n".join([*searched, answer.text])
     numbers = {c: n for n, c in enumerate(answer.citations, start=1)}
-    lines = [
+    lines = searched + [
         " ".join([s.text, *(f"[{numbers[c]}]" for c in s.citations)])
         for s in answer.sentences
     ]
@@ -551,10 +585,13 @@ class Ask(BaseModel):
     drug: str | None = Field(
         default=None, description="Only this drug, brand or generic, e.g. Eliquis."
     )
+    indication: str | None = Field(
+        default=None, description="What the drug is for, from a clarification."
+    )
 
     async def cli_cmd(self) -> None:
         answer = await wiring.answerer(get_settings())(
-            Question(text=self.question, drug=self.drug)
+            Question(text=self.question, drug=self.drug, indication=self.indication)
         )
         print(render_answer(answer))
 

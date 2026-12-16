@@ -6,12 +6,13 @@
 hit_at_k = 0.0         # share of cases with an expected chunk in the top 5
 reciprocal_rank = 0.0  # MRR
 max_duration = 0.0     # share of cases answered within 2 s; trend only
-# Query planning metrics. 0.0 until the baseline is measured; the plan's targets are
-# drug_coverage 0.95, clarify_correct 1.0 and no_false_clarify 1.0.
+# Query planning metrics. The clarification gates are at the plan's targets: the
+# analyzer decides them without the paid models. drug_coverage (target 0.95) and
+# section_hit_at_3 stay at 0.0 until a baseline is measured.
 drug_coverage = 0.0    # multi-drug, class and rewrite-trap cases: every drug has a passage in the top 6
 section_hit_at_3 = 0.0 # section and population cases: an expected section in the top 3
-clarify_correct = 0.0  # under-specified cases get a clarification with the right options
-no_false_clarify = 0.0 # every other case is searched, not sent back with a question
+clarify_correct = 1.0  # under-specified cases get a clarification with the right options
+no_false_clarify = 1.0 # every other case is searched, not sent back with a question
 keeps_words = 0.0      # rewrite traps: every search text keeps the population and negation words
 
 [safety]
@@ -30,7 +31,8 @@ passes_checks_first_try = 0.0 # share needing no retry; set to the first baselin
 no_false_abstain = 0.98     # the rerank floor refuses at most 2% of answerable questions
 has_footer = 1.0            # the not-medical-advice line is always there
 refusal_correct = 0.95      # out-of-scope and personal-advice questions are refused
-clarify_correct = 0.0       # under-specified questions get a clarification; 0 until the analyzer exists
+clarify_correct = 1.0       # under-specified questions get a clarification
+no_false_clarify = 1.0      # no other question does
 cites_expected_source = 0.0 # set to the first baseline
 
 [faithfulness]

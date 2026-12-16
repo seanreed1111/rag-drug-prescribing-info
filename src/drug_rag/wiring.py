@@ -18,6 +18,8 @@ from drug_rag.index.embed import CohereEmbedder
 from drug_rag.index.rerank import CohereReranker
 from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
 from drug_rag.index.store import ChromaStore
+from drug_rag.plan.aliases import load_aliases
+from drug_rag.plan.analyze import Analyzer
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import load_catalog
 
@@ -46,11 +48,20 @@ def cohere_embedder(settings: Settings) -> CohereEmbedder:
     )
 
 
+def analyzer(settings: Settings, store: ChromaStore) -> Analyzer:
+    return Analyzer(
+        load_catalog(),
+        load_aliases(),
+        outline=store.outline,
+        skips_planning=settings.skips_query_planning,
+    )
+
+
 def retriever(settings: Settings, *, k: int) -> RetrieveFn:
-    """The retrieval path every command uses: drug filter, vector search, rerank."""
+    """The retrieval path every command uses: analyze, vector search, rerank."""
     embedder = cohere_embedder(settings)
     store = chroma_store(settings)
-    drugs = DrugMatcher(load_catalog())
+    planner = analyzer(settings, store)
     reranker = (
         None
         if settings.skips_rerank
@@ -63,7 +74,7 @@ def retriever(settings: Settings, *, k: int) -> RetrieveFn:
             embedder,
             store,
             k=k,
-            drugs=drugs,
+            analyzer=planner,
             reranker=reranker,
             candidates=settings.rerank_candidates,
         )

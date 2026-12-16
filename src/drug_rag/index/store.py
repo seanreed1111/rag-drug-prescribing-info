@@ -18,6 +18,7 @@ from chromadb.config import Settings as ChromaSettings
 from chromadb.api.types import Where
 
 from drug_rag.parse.chunk import Chunk, ChunkMetadata
+from drug_rag.parse.spl import SectionKind
 
 
 class EmbeddingModelMismatchError(RuntimeError):
@@ -30,6 +31,35 @@ class SearchHit:
     text: str
     metadata: ChunkMetadata
     distance: float
+
+
+@dataclass(frozen=True)
+class SectionFilter:
+    """Limit a search to some label sections, by section-number prefix.
+
+    ``"8"`` matches 8 and every 8.x subsection; ``"8.6"`` matches only 8.6. Prefixes
+    work across labels, where LOINC codes don't: most subsections carry the
+    unclassified code. Boxed warnings always pass, since they bear on every question
+    about their drug, so an empty ``prefixes`` means boxed warnings only.
+    """
+
+    prefixes: tuple[str, ...]
+
+    def matches(self, section_number: str | None) -> bool:
+        if section_number is None:
+            return False
+        return any(
+            section_number == p or section_number.startswith(f"{p}.")
+            for p in self.prefixes
+        )
+
+
+@dataclass(frozen=True)
+class OutlineEntry:
+    """One section of an indexed label: its number and title."""
+
+    section_number: str
+    section_title: str
 
 
 @dataclass(frozen=True)
@@ -62,13 +92,30 @@ class VectorStore(Protocol):
     def delete_slugs_except(self, keep: set[str]) -> None: ...
 
     def query(
-        self, embedding: Sequence[float], *, k: int, slugs: Sequence[str] | None = None
+        self,
+        embedding: Sequence[float],
+        *,
+        k: int,
+        slugs: Sequence[str] | None = None,
+        sections: SectionFilter | None = None,
     ) -> list[SearchHit]: ...
+
+    def outline(self, slug: str) -> list[OutlineEntry]: ...
 
     def info(self) -> StoreInfo: ...
 
 
 TEXT_SHA256 = "text_sha256"
+
+
+def _slug_where(slugs: Sequence[str] | None) -> Where | None:
+    if slugs is None or len(slugs) == 0:
+        return None
+    return {"slug": slugs[0]} if len(slugs) == 1 else {"slug": {"$in": list(slugs)}}
+
+
+def _number_key(number: str) -> tuple[int, ...]:
+    return tuple(int(p) if p.isdigit() else 0 for p in number.split("."))
 
 
 def text_sha256(text: str) -> str:
@@ -175,17 +222,50 @@ class ChromaStore:
         if keep:
             self._collection.delete(where={"slug": {"$nin": sorted(keep)}})
 
+    def _section_numbers(self, slugs: Sequence[str] | None) -> set[str]:
+        got = self._collection.get(where=_slug_where(slugs), include=["metadatas"])
+        metas: Sequence[Mapping[str, Any]] = got["metadatas"] or []
+        return {
+            str(m["section_number"])
+            for m in metas
+            if m.get("section_number") is not None
+        }
+
     def query(
-        self, embedding: Sequence[float], *, k: int, slugs: Sequence[str] | None = None
+        self,
+        embedding: Sequence[float],
+        *,
+        k: int,
+        slugs: Sequence[str] | None = None,
+        sections: SectionFilter | None = None,
     ) -> list[SearchHit]:
-        """The k closest chunks, only from these drugs' labels when slugs is given."""
-        where: Where | None = None
-        if slugs is not None and len(slugs) > 0:
-            where = (
-                {"slug": slugs[0]}
-                if len(slugs) == 1
-                else {"slug": {"$in": list(slugs)}}
+        """The k closest chunks, only from these drugs' labels and sections when given.
+
+        A section filter that matches no section of these labels is dropped, so a
+        lexicon slip can't empty the search.
+        """
+        conditions: list[Any] = []
+        by_slug = _slug_where(slugs)
+        if by_slug is not None:
+            conditions.append(by_slug)
+        if sections is not None:
+            numbers = sorted(
+                n for n in self._section_numbers(slugs) if sections.matches(n)
             )
+            if numbers or not sections.prefixes:
+                boxed: Where = {"kind": SectionKind.BOXED_WARNING.value}
+                conditions.append(
+                    {"$or": [{"section_number": {"$in": numbers}}, boxed]}
+                    if numbers
+                    else boxed
+                )
+        where: Any = (
+            None
+            if not conditions
+            else conditions[0]
+            if len(conditions) == 1
+            else {"$and": conditions}
+        )
         result = self._collection.query(
             query_embeddings=[list(embedding)],
             n_results=k,
@@ -204,6 +284,20 @@ class ChromaStore:
                 distance=float(x),
             )
             for i, d, m, x in zip(ids, docs, metas, dists, strict=True)
+        ]
+
+    def outline(self, slug: str) -> list[OutlineEntry]:
+        """The label's numbered sections, in section-number order, once each."""
+        got = self._collection.get(where={"slug": slug}, include=["metadatas"])
+        metas: Sequence[Mapping[str, Any]] = got["metadatas"] or []
+        titles = {
+            str(m["section_number"]): str(m.get("section_title", ""))
+            for m in metas
+            if m.get("section_number") is not None
+        }
+        return [
+            OutlineEntry(number, titles[number])
+            for number in sorted(titles, key=_number_key)
         ]
 
     def info(self) -> StoreInfo:

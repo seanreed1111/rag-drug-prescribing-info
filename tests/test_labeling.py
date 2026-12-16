@@ -11,9 +11,8 @@ from pydantic_evals import Case
 from pydantic_settings import CliApp
 
 from drug_rag import cli
-from drug_rag.answer.answer import Answer
 from drug_rag.answer.citing import Reply, Source, Span
-from drug_rag.evals.answers import AnswerCaseMeta
+from drug_rag.evals.answers import AnswerCaseMeta, AskOutput
 from drug_rag.evals.cases import DOSAGE, INDICATIONS, ExpectedSource
 from drug_rag.evals.faithfulness import (
     MIN_EACH_VERDICT,
@@ -38,7 +37,7 @@ from drug_rag.settings import Settings
 from drug_rag.sources.catalog import Catalog
 from tests.fakes import ScriptedModel, answer, make_answerer, refuse
 
-type AnswerCase = Case[Question, Answer, AnswerCaseMeta]
+type AnswerCase = Case[Question, AskOutput, AnswerCaseMeta]
 
 EXPECT = {
     Kind.BOXED_WARNING: ExpectedSource(slugs=["examplol"], boxed_warning=True),

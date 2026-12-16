@@ -32,7 +32,7 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from drug_rag.answer.answer import FOOTER, Answer, Answered
-from drug_rag.evals.answers import AnswerCaseMeta, AnswerDataset
+from drug_rag.evals.answers import AnswerCaseMeta, AnswerDataset, AskOutput
 from drug_rag.evals.cases import (
     CONTRAINDICATIONS,
     DOSAGE,
@@ -94,20 +94,21 @@ class Judge:
 
 
 @dataclass
-class Faithful(Evaluator[Question, Answer, AnswerCaseMeta]):
+class Faithful(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """LLM judge: the answer says only what its cited passages say. Refusals are skipped."""
 
     model: Model | str
 
     @override
     async def evaluate(
-        self, ctx: EvaluatorContext[Question, Answer, AnswerCaseMeta]
+        self, ctx: EvaluatorContext[Question, AskOutput, AnswerCaseMeta]
     ) -> dict[str, EvaluationReason]:
         raw = ctx.attributes.get("cited_passages") or {}
         passages = {str(k): str(v) for k, v in dict(raw).items()}
-        if ctx.output.refused or not passages:
+        answer = ctx.output
+        if not isinstance(answer, Answer) or answer.refused or not passages:
             return {}
-        verdict = await Judge(self.model)(ctx.inputs.text, ctx.output.text, passages)
+        verdict = await Judge(self.model)(ctx.inputs.text, answer.text, passages)
         reason = verdict.reason
         if verdict.unsupported:
             reason += " Unsupported: " + "; ".join(verdict.unsupported)
@@ -286,7 +287,7 @@ async def calibrate(
 
 def faithfulness_cases(
     answers: AnswerDataset, retrieval: RetrievalDataset
-) -> list[Case[Question, Answer, AnswerCaseMeta]]:
+) -> list[Case[Question, AskOutput, AnswerCaseMeta]]:
     """Questions that should get an answer: answerable answer cases plus retrieval questions."""
     cases = [
         c
@@ -317,15 +318,15 @@ def faithfulness_cases(
 
 
 def build_faithfulness_suite(
-    cases: list[Case[Question, Answer, AnswerCaseMeta]], model: Model | str
-) -> Dataset[Question, Answer, AnswerCaseMeta]:
-    return Dataset[Question, Answer, AnswerCaseMeta](
+    cases: list[Case[Question, AskOutput, AnswerCaseMeta]], model: Model | str
+) -> Dataset[Question, AskOutput, AnswerCaseMeta]:
+    return Dataset[Question, AskOutput, AnswerCaseMeta](
         name="faithfulness", cases=cases, evaluators=[Faithful(model=model)]
     )
 
 
 def to_label(
-    answered: Answered, case: Case[Question, Answer, AnswerCaseMeta]
+    answered: Answered, case: Case[Question, AskOutput, AnswerCaseMeta]
 ) -> LabeledAnswer:
     question = case.inputs
     expect = case.metadata.expect if case.metadata is not None else None

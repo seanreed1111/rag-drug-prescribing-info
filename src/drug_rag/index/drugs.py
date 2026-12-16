@@ -43,12 +43,15 @@ class DrugMatcher:
         ]
         self._by_name = {name: frozenset(slugs) for name, slugs in names.items()}
 
+    def matches(self, text: str) -> list[frozenset[str]]:
+        """For each drug name the text uses, the labels that name covers."""
+        return [slugs for pattern, slugs in self._patterns if pattern.search(text)]
+
     def mentioned(self, text: str) -> frozenset[str]:
         """Slugs of every indexed drug the text names, by brand, generic or ingredient."""
         found: set[str] = set()
-        for pattern, slugs in self._patterns:
-            if pattern.search(text):
-                found |= slugs
+        for slugs in self.matches(text):
+            found |= slugs
         return frozenset(found)
 
     def named(self, drug: str) -> frozenset[str]:

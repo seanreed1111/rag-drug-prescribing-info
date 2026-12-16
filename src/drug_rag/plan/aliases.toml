@@ -1,0 +1,63 @@
+# Drug classes a question may name instead of drugs, and which indexed labels
+# belong to each. A question naming a class searches every member's label.
+#
+# Reviewed by hand: a wrong member puts a drug into answers the user didn't ask
+# about. Only list labels in labels.toml; tests/test_plan.py checks that.
+#
+# name:  how answers and logs name the class
+# terms: what a question may say, matched as whole words, case-insensitive,
+#        with or without a plural "s"
+# slugs: member labels
+
+[[class]]
+name = "SGLT2 inhibitors"
+terms = ["SGLT2 inhibitor", "SGLT-2 inhibitor", "sodium-glucose cotransporter 2 inhibitor", "gliflozin"]
+slugs = ["jardiance", "farxiga"]
+
+# Mounjaro and Zepbound (tirzepatide) are GIP and GLP-1 receptor agonists, so a
+# question about GLP-1 drugs alone doesn't include them.
+[[class]]
+name = "GLP-1 receptor agonists"
+terms = ["GLP-1 receptor agonist", "GLP-1 agonist", "GLP-1 RA", "GLP1 agonist", "GLP-1 drug", "GLP-1 medication"]
+slugs = ["ozempic", "wegovy", "rybelsus", "trulicity"]
+
+[[class]]
+name = "factor Xa inhibitors"
+terms = ["factor Xa inhibitor", "FXa inhibitor", "Xa inhibitor"]
+slugs = ["eliquis", "xarelto"]
+
+[[class]]
+name = "CDK4/6 inhibitors"
+terms = ["CDK4/6 inhibitor", "CDK 4/6 inhibitor", "cyclin-dependent kinase 4/6 inhibitor"]
+slugs = ["verzenio", "ibrance"]
+
+[[class]]
+name = "PD-1 blockers"
+terms = ["PD-1 inhibitor", "PD-1 blocker", "PD-1 blocking antibody", "anti-PD-1"]
+slugs = ["keytruda", "opdivo"]
+
+[[class]]
+name = "PD-L1 blockers"
+terms = ["PD-L1 inhibitor", "PD-L1 blocker", "PD-L1 blocking antibody", "anti-PD-L1"]
+slugs = ["tecentriq", "imfinzi"]
+
+# Stelara (ustekinumab) blocks IL-12 and IL-23, so it isn't listed here.
+[[class]]
+name = "IL-23 inhibitors"
+terms = ["IL-23 inhibitor", "IL-23 blocker", "interleukin-23 inhibitor"]
+slugs = ["skyrizi", "tremfya"]
+
+[[class]]
+name = "TNF blockers"
+terms = ["TNF blocker", "TNF inhibitor", "anti-TNF", "TNF-alpha blocker"]
+slugs = ["humira"]
+
+[[class]]
+name = "JAK inhibitors"
+terms = ["JAK inhibitor", "Janus kinase inhibitor"]
+slugs = ["rinvoq"]
+
+[[class]]
+name = "thalidomide analogues"
+terms = ["thalidomide analogue", "thalidomide analog", "immunomodulatory drug", "IMiD"]
+slugs = ["revlimid", "pomalyst"]

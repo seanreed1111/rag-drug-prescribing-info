@@ -14,7 +14,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from drug_rag.answer.answer import Answerer
+from drug_rag.answer.answer import Answer, Answerer
 from drug_rag.answer.citing import Reply, ReplyPart, Source, Span
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.embed import HashingEmbedder
@@ -104,6 +104,13 @@ async def make_answerer(
         skips_checks=skips_checks,
         min_rerank_score=min_rerank_score,
     )
+
+
+async def ask(answerer: Answerer, question: Question) -> Answer:
+    """The answer, failing the test if a clarification came back instead."""
+    got = await answerer(question)
+    assert isinstance(got, Answer), got
+    return got
 
 
 def scripted_agent(output: Callable[[str], BaseModel]) -> FunctionModel:

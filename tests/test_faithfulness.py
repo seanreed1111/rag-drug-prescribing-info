@@ -9,9 +9,8 @@ from pydantic_evals import Case
 
 from collections.abc import Sequence
 
-from drug_rag.answer.answer import Answer
 from drug_rag.answer.citing import Reply, Source, Span
-from drug_rag.evals.answers import AnswerCaseMeta, load_answer_cases
+from drug_rag.evals.answers import AnswerCaseMeta, AskOutput, load_answer_cases
 from drug_rag.evals.cases import (
     CONTRAINDICATIONS,
     DOSAGE,
@@ -88,7 +87,7 @@ async def test_faithfulness_suite_judges_answers_and_skips_refusals(
         settings, examplol_xml, ScriptedModel(model), skips_checks=True
     )
     meta = AnswerCaseMeta(should_refuse=False)
-    cases: list[Case[Question, Answer, AnswerCaseMeta]] = [
+    cases: list[Case[Question, AskOutput, AnswerCaseMeta]] = [
         Case(
             name="ok", inputs=Question(text="What is the boxed warning?"), metadata=meta
         ),
@@ -213,7 +212,7 @@ async def test_to_label_keeps_cited_passages(
         settings, examplol_xml, ScriptedModel(cite_boxed_warning)
     )
     question = Question(text="What is the boxed warning?")
-    case: Case[Question, Answer, AnswerCaseMeta] = Case(
+    case: Case[Question, AskOutput, AnswerCaseMeta] = Case(
         name="examplol-boxed-warning",
         inputs=question,
         metadata=AnswerCaseMeta(

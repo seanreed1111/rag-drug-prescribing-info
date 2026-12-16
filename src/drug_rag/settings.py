@@ -78,6 +78,10 @@ class Settings(BaseSettings):
         le=1.0,
         description="Refuse without asking the answer model when the best rerank score is below this. 0 never refuses; `drug-rag evals floor` suggests a value.",
     )
+    skips_query_planning: bool = Field(
+        default=False,
+        description="Search the question as it is: no section filter, class names, spelling fixes or clarifications. For baseline evals.",
+    )
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         description="Anthropic key for answers. Locally in .env; in CI only from the evals environment.",

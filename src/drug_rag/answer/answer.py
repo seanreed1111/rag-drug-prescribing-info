@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
+from typing import Annotated, Literal
 
 import logfire
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +26,7 @@ from drug_rag.answer import checks
 from drug_rag.answer.citing import CitingModel, Reply, Source, Span
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question, RetrieveFn, RetrievedChunk
+from drug_rag.plan.clarify import Clarification
 from drug_rag.tracing import question_attrs
 
 FOOTER = (
@@ -105,6 +107,7 @@ class CitedSentence(BaseModel):
 class Answer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    kind: Literal["answer"] = "answer"
     text: str = Field(description="The whole answer, or the refusal, plus the footer.")
     sentences: list[CitedSentence] = Field(
         description="The answer sentence by sentence; empty when refused."
@@ -113,6 +116,14 @@ class Answer(BaseModel):
         description="Every citation in the sentences, once each."
     )
     refused: bool
+    searched_for: list[str] = Field(
+        default_factory=list,
+        description="Drug names a misspelling in the question was corrected to.",
+    )
+
+
+type AskResult = Annotated[Answer | Clarification, Field(discriminator="kind")]
+"""What ``/ask`` returns: an answer (or refusal), or a question back to the user."""
 
 
 @dataclass(frozen=True)
@@ -127,6 +138,12 @@ class Answered:
     top_rerank_score: float | None = None
     abstained: bool = False
     """Refused because the best passage reranked below the floor; the model wasn't asked."""
+    clarification: Clarification | None = None
+    """Asked back instead of answering; ``answer`` is then a placeholder refusal."""
+
+    @property
+    def result(self) -> Answer | Clarification:
+        return self.clarification if self.clarification is not None else self.answer
 
     @property
     def cited_passages(self) -> dict[str, str]:
@@ -255,6 +272,16 @@ def build_answer(
     return answer, cited
 
 
+def model_question(question: Question, searched_for: list[str]) -> str:
+    """The user's words, plus what they picked and how a misspelling was read."""
+    lines = [question.text]
+    if question.indication is not None:
+        lines.append(f"(Asked about use for: {question.indication})")
+    if searched_for:
+        lines.append(f"(Searched the labels for: {', '.join(searched_for)})")
+    return "\n".join(lines)
+
+
 def top_rerank_score(hits: list[RetrievedChunk]) -> float | None:
     """The best rerank score, or None when the hits weren't reranked."""
     scores = [h.rerank_score for h in hits if h.rerank_score is not None]
@@ -272,6 +299,8 @@ class Answerer:
     and refused if it fails again. ``skips_checks`` returns it as it is instead. When
     the best hit's rerank score is below ``min_rerank_score`` the question is refused
     without asking the model; hits without rerank scores are never refused this way.
+    When retrieval asks a clarifying question instead of searching, that question is
+    returned and the model isn't asked either.
     """
 
     def __init__(
@@ -289,11 +318,12 @@ class Answerer:
         self._skips_checks = skips_checks
         self._min_rerank_score = min_rerank_score
 
-    async def __call__(self, question: Question) -> Answer:
+    async def __call__(self, question: Question) -> Answer | Clarification:
         with logfire.span("answer", **question_attrs(question.text)) as span:
             answered = await self.answer(question)
             span.set_attributes(
                 {
+                    "clarified": answered.clarification is not None,
                     "refused": answered.answer.refused,
                     "sentences": len(answered.answer.sentences),
                     "citations": [c.chunk_id for c in answered.answer.citations],
@@ -310,27 +340,38 @@ class Answerer:
         set_eval_attribute("answer_problems", _kinds(answered.problems))
         set_eval_attribute("abstained", answered.abstained)
         set_eval_attribute("top_rerank_score", answered.top_rerank_score)
-        return answered.answer
+        return answered.result
 
     async def _ask(
         self,
         question: Question,
         hits: list[RetrievedChunk],
         sources: list[Source],
+        searched_for: list[str],
         feedback: str | None = None,
     ) -> tuple[Answer, list[RetrievedChunk], list[checks.Problem]]:
         reply = await self._model(
             instructions=INSTRUCTIONS,
             sources=sources,
-            question=question.text,
+            question=model_question(question, searched_for),
             feedback=feedback,
         )
         answer, cited = build_answer(reply, hits, sources)
+        if searched_for:
+            answer = answer.model_copy(update={"searched_for": searched_for})
         return answer, cited, checks.check_answer(answer, hits, self._drugs)
 
     async def answer(self, question: Question) -> Answered:
         """The answer plus the chunks behind it, for evals and calibration."""
-        hits = (await self._retrieve(question)).hits
+        result = await self._retrieve(question)
+        if result.clarification is not None:
+            return Answered(
+                answer=_refusal(NO_PASSAGES),
+                retrieved=[],
+                cited=[],
+                clarification=result.clarification,
+            )
+        hits, searched_for = result.hits, result.searched_for
         if not hits:
             return Answered(answer=_refusal(NO_PASSAGES), retrieved=[], cited=[])
         top = top_rerank_score(hits)
@@ -339,14 +380,14 @@ class Answerer:
                 _refusal(WEAK_MATCH), hits, [], top_rerank_score=top, abstained=True
             )
         sources = [source_of(h) for h in hits]
-        answer, cited, problems = await self._ask(question, hits, sources)
+        answer, cited, problems = await self._ask(question, hits, sources, searched_for)
         if not problems or self._skips_checks:
             return Answered(
                 answer, hits, cited, problems, first_try=problems, top_rerank_score=top
             )
         first_try = problems
         answer, cited, problems = await self._ask(
-            question, hits, sources, checks.feedback(problems, answer)
+            question, hits, sources, searched_for, checks.feedback(problems, answer)
         )
         if problems:
             answer, cited, problems = _refusal(UNSUPPORTED), [], []

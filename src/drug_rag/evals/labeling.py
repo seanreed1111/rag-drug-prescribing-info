@@ -25,9 +25,9 @@ from pathlib import Path
 
 from pydantic_evals import Case
 
-from drug_rag.answer.answer import Answer, Answered
+from drug_rag.answer.answer import Answered
 from drug_rag.answer.checks import unsupported_drugs, unsupported_numbers
-from drug_rag.evals.answers import AnswerCaseMeta
+from drug_rag.evals.answers import AnswerCaseMeta, AskOutput
 from drug_rag.evals.faithfulness import (
     MIN_EACH_VERDICT,
     MIN_LABELS,
@@ -41,7 +41,7 @@ from drug_rag.evals.faithfulness import (
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.search import Question
 
-type AnswerCase = Case[Question, Answer, AnswerCaseMeta]
+type AnswerCase = Case[Question, AskOutput, AnswerCaseMeta]
 type AnswerFn = Callable[[Question], Awaitable[Answered]]
 type Ask = Callable[[str], str]
 type Say = Callable[[str], None]

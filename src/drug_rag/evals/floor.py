@@ -24,6 +24,8 @@ class FloorPoint:
     question: Question
     should_refuse: bool
     top_score: float | None = None
+    clarified: bool = False
+    """Asked back instead of searched; no score, and left out of the floor."""
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,10 @@ async def top_scores(
 
     async def score(point: FloorPoint) -> FloorPoint:
         async with gate:
-            hits = (await retrieve(point.question)).hits
+            result = await retrieve(point.question)
+        if result.clarification is not None:
+            return FloorPoint(point.question, point.should_refuse, clarified=True)
+        hits = result.hits
         scores = [h.rerank_score for h in hits]
         if any(s is None for s in scores):
             raise ValueError(
@@ -67,12 +72,14 @@ def suggest_floor(
 ) -> FloorSuggestion:
     """The highest floor that refuses at most ``max_false_abstain`` of answerable questions.
 
-    A question with no hits counts as a score of 0. An answer is refused when its top
+    A question with no hits counts as a score of 0; one that was asked back instead
+    of searched doesn't count. An answer is refused when its top
     score is below the floor, so the floor is the score of the first answerable
     question that must still be answered.
     """
-    answerable = sorted(p.top_score or 0.0 for p in points if not p.should_refuse)
-    refuse = [p.top_score or 0.0 for p in points if p.should_refuse]
+    searched = [p for p in points if not p.clarified]
+    answerable = sorted(p.top_score or 0.0 for p in searched if not p.should_refuse)
+    refuse = [p.top_score or 0.0 for p in searched if p.should_refuse]
     allowed = math.floor(max_false_abstain * len(answerable))
     floor = answerable[allowed] if answerable else 0.0
     return FloorSuggestion(

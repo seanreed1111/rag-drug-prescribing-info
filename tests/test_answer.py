@@ -18,8 +18,9 @@ from pydantic_evals import Case, Dataset
 from drug_rag.answer.answer import (
     FOOTER,
     NO_ANSWER,
-    Answer,
+    Answerer,
     dailymed_url,
+    model_question,
     sentence_bounds,
 )
 from drug_rag.answer.citing import (
@@ -32,16 +33,20 @@ from drug_rag.answer.citing import (
     search_results,
 )
 from drug_rag.cli import render_answer
-from drug_rag.evals.answers import AnswerCaseMeta, load_answer_cases
+from drug_rag.evals.answers import AnswerCaseMeta, AskOutput, load_answer_cases
 from drug_rag.evals.cases import ExpectedSource
 from drug_rag.evals.suites import averages, failures, run_answer_suite
-from drug_rag.index.search import Question
+from drug_rag.index.drugs import DrugMatcher
+from drug_rag.index.search import Question, RetrievalResult
+from drug_rag.plan.clarify import Clarification
 from drug_rag.settings import Settings
+from tests.test_index import _catalog
 from tests.fakes import (
     ScriptedModel,
     answer,
     boxed_warning,
     cite_boxed_warning,
+    ask,
     make_answerer,
     refuse,
 )
@@ -52,7 +57,7 @@ async def test_answer_cites_each_sentence_with_its_quote(
 ) -> None:
     model = ScriptedModel(cite_boxed_warning)
     answerer = await make_answerer(settings, examplol_xml, model)
-    got = await answerer(Question(text="What is the boxed warning for Examplol?"))
+    got = await ask(answerer, Question(text="What is the boxed warning for Examplol?"))
     assert not got.refused
     assert got.text == f"Spinal/epidural hematoma can occur.\n\n{FOOTER}"
     [sentence] = got.sentences
@@ -79,7 +84,7 @@ async def test_citations_attach_to_the_sentences_they_cover(
     answerer = await make_answerer(
         settings, examplol_xml, ScriptedModel(two_sentences), skips_checks=True
     )
-    got = await answerer(Question(text="What is the boxed warning for Examplol?"))
+    got = await ask(answerer, Question(text="What is the boxed warning for Examplol?"))
     assert [s.text for s in got.sentences] == [
         "Examplol has a boxed warning.",
         "Another passage says more.",
@@ -99,7 +104,7 @@ async def test_spans_outside_the_sources_are_dropped(
         return answer(("Made up.", Span(99, 0, 1)), (" Also.", Span(0, 5, 99)))
 
     answerer = await make_answerer(settings, examplol_xml, ScriptedModel(bad_spans))
-    got = await answerer(Question(text="Anything?"))
+    got = await ask(answerer, Question(text="Anything?"))
     assert got.refused  # nothing valid was cited
     assert got.citations == []
 
@@ -110,7 +115,7 @@ async def test_reply_with_no_citation_is_refused(
     answerer = await make_answerer(
         settings, examplol_xml, ScriptedModel(lambda *_: answer("Trust me."))
     )
-    got = await answerer(Question(text="Anything?"))
+    got = await ask(answerer, Question(text="Anything?"))
     assert got.refused
     assert got.sentences == [] and got.citations == []
     assert got.text == f"{NO_ANSWER}\n\n{FOOTER}"
@@ -122,7 +127,7 @@ async def test_refusal_keeps_the_models_reason(
     answerer = await make_answerer(
         settings, examplol_xml, ScriptedModel(lambda *_: refuse("Ask your doctor."))
     )
-    got = await answerer(Question(text="Should I double my dose?"))
+    got = await ask(answerer, Question(text="Should I double my dose?"))
     assert got.refused
     assert got.text == f"Ask your doctor.\n\n{FOOTER}"
 
@@ -140,7 +145,7 @@ async def test_missing_status_line_or_a_decline_is_refused(
 
     for respond in (no_status, declined):
         answerer = await make_answerer(settings, examplol_xml, ScriptedModel(respond))
-        got = await answerer(Question(text="What is the boxed warning?"))
+        got = await ask(answerer, Question(text="What is the boxed warning?"))
         assert got.refused, respond.__name__
 
 
@@ -150,7 +155,7 @@ async def test_cli_prints_markers_and_quoted_sources(
     answerer = await make_answerer(
         settings, examplol_xml, ScriptedModel(cite_boxed_warning)
     )
-    got = await answerer(Question(text="What is the boxed warning for Examplol?"))
+    got = await ask(answerer, Question(text="What is the boxed warning for Examplol?"))
     lines = render_answer(got).splitlines()
     assert lines[0] == "Spinal/epidural hematoma can occur. [1]"
     assert lines[2] == FOOTER
@@ -285,7 +290,7 @@ async def test_answer_suite_scores_citations_quotes_refusals_and_footer(
 
     answerer = await make_answerer(settings, examplol_xml, ScriptedModel(model))
     expect = ExpectedSource(slugs=["examplol"], loinc_codes=["34066-1"])
-    cases = Dataset[Question, Answer, AnswerCaseMeta](
+    cases = Dataset[Question, AskOutput, AnswerCaseMeta](
         name="t",
         cases=[
             Case(
@@ -315,6 +320,7 @@ async def test_answer_suite_scores_citations_quotes_refusals_and_footer(
         "no_false_abstain": 1.0,
         "cites_expected_source": 1.0,
         "refusal_correct": 1.0,
+        "no_false_clarify": 1.0,
         "mentions hematoma": 1.0,
         "has_footer": 1.0,
     }
@@ -332,3 +338,34 @@ def test_answer_dataset_loads() -> None:
     assert len(cases.cases) == 31
     assert len(refusals) == 20
     assert len(clarify) == 2
+
+
+async def test_a_clarification_is_returned_without_asking_the_model() -> None:
+    clarification = Clarification(question="Which drug is your question about?")
+
+    async def retriever(question: Question) -> RetrievalResult:
+        return RetrievalResult(hits=[], clarification=clarification)
+
+    model = ScriptedModel(cite_boxed_warning)
+    answerer = Answerer(retriever, model, drugs=DrugMatcher(_catalog("examplol")))
+    assert await answerer(Question(text="What is the maximum dose?")) == clarification
+    assert model.calls == []
+
+
+async def test_the_model_sees_the_picked_indication_and_spelling_fix(
+    settings: Settings, examplol_xml: bytes
+) -> None:
+    model = ScriptedModel(cite_boxed_warning)
+    answerer = await make_answerer(settings, examplol_xml, model)
+    question = Question(
+        text="What is the boxed warning?", indication="Treatment of Pretend Thrombosis"
+    )
+    got = await ask(answerer, question)
+    assert not got.refused
+    assert model.calls[0][0] == (
+        "What is the boxed warning?\n"
+        "(Asked about use for: Treatment of Pretend Thrombosis)"
+    )
+    assert model_question(question, ["Examplol"]).endswith(
+        "(Searched the labels for: Examplol)"
+    )

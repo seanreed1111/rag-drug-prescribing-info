@@ -22,7 +22,8 @@ from drug_rag.index.ingest import (
     ingest,
     plan,
 )
-from drug_rag.index.drugs import DrugMatcher
+from drug_rag.plan.aliases import Aliases
+from drug_rag.plan.analyze import Analyzer
 from drug_rag.index.search import Question, retrieve
 from drug_rag.index.store import ChromaStore, EmbeddingModelMismatchError
 from drug_rag.settings import Settings
@@ -143,7 +144,7 @@ async def test_search_puts_boxed_warning_first(
         embedder,
         store,
         k=3,
-        drugs=DrugMatcher(_catalog("examplol")),
+        analyzer=Analyzer(_catalog("examplol"), Aliases()),
     )
     hits = result.hits
     assert result.drug_filter == ["examplol"]
