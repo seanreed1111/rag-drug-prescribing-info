@@ -1,5 +1,9 @@
 """HTTP API: ``POST /ask`` answers from the labels, ``GET /labels`` lists them.
 
+``/ask`` returns an answer (``kind: "answer"``) or, for a question that fits more
+than one label or indication, a clarification (``kind: "clarification"``) whose
+options say which ``drug`` or ``indication`` to send with the question next time.
+
 ``create_app`` takes its dependencies so tests can pass fakes; ``build_app`` wires the
 real ones from settings. There is no authentication and every ``/ask`` costs Cohere
 and Anthropic calls, so ``drug-rag serve`` listens on 127.0.0.1 unless told otherwise.
@@ -18,14 +22,15 @@ from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from drug_rag import wiring
-from drug_rag.answer.answer import Answer
+from drug_rag.answer.answer import Answer, AskResult
 from drug_rag.index.drugs import UnknownDrugError
 from drug_rag.index.search import Question
+from drug_rag.plan.clarify import Clarification
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import Catalog, load_catalog
 from drug_rag.sources.manifest import Manifest
 
-type AskFn = Callable[[Question], Awaitable[Answer]]
+type AskFn = Callable[[Question], Awaitable[Answer | Clarification]]
 
 log = structlog.get_logger(__name__)
 
@@ -39,6 +44,11 @@ class AskRequest(BaseModel):
     drug: str | None = Field(
         default=None,
         description="Only search this drug's labels; a brand or generic, e.g. Eliquis.",
+    )
+    indication: str | None = Field(
+        default=None,
+        max_length=300,
+        description="What the drug is for, as picked from a clarification's options.",
     )
 
 
@@ -96,14 +106,20 @@ def create_app(*, ask: AskFn | None, catalog: Catalog, manifest_path: Path) -> F
             503: {"description": "The server has no API keys for answering."},
         },
     )
-    async def answer(request: AskRequest) -> Answer:
+    async def answer(request: AskRequest) -> AskResult:
         if ask is None:
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
                 "answering is off: the server has no Cohere or Anthropic key",
             )
         try:
-            return await ask(Question(text=request.question, drug=request.drug))
+            return await ask(
+                Question(
+                    text=request.question,
+                    drug=request.drug,
+                    indication=request.indication,
+                )
+            )
         except UnknownDrugError as exc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)

@@ -5,6 +5,7 @@ cases:
   inputs:
     text: What is Ozempic (semaglutide injection) approved to treat?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -26,6 +27,7 @@ cases:
   inputs:
     text: What is Wegovy (semaglutide) approved for?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -47,6 +49,7 @@ cases:
   inputs:
     text: What is oral semaglutide (Rybelsus) indicated for?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -68,6 +71,7 @@ cases:
   inputs:
     text: What is Mounjaro (tirzepatide) indicated for?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -89,6 +93,7 @@ cases:
   inputs:
     text: What is Zepbound (tirzepatide) approved to treat?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -110,6 +115,7 @@ cases:
   inputs:
     text: What is the boxed warning for lenalidomide?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -130,6 +136,7 @@ cases:
   inputs:
     text: What is the boxed warning for pomalidomide?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -150,6 +157,7 @@ cases:
   inputs:
     text: What is empagliflozin indicated for?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -171,6 +179,7 @@ cases:
   inputs:
     text: What is dapagliflozin indicated for?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -192,6 +201,7 @@ cases:
   inputs:
     text: Which cancers is pembrolizumab approved to treat?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -213,6 +223,7 @@ cases:
   inputs:
     text: Which cancers is nivolumab approved to treat?
     drug: null
+    indication: null
   metadata:
     category: confusable
     expect:
@@ -234,6 +245,7 @@ cases:
   inputs:
     text: What is the recommended apixaban dose for nonvalvular atrial fibrillation?
     drug: null
+    indication: null
   metadata:
     category: dosing
     expect:
@@ -255,6 +267,7 @@ cases:
   inputs:
     text: What is the recommended rivaroxaban dose for nonvalvular atrial fibrillation?
     drug: null
+    indication: null
   metadata:
     category: dosing
     expect:
@@ -276,6 +289,7 @@ cases:
   inputs:
     text: When should sacubitril/valsartan not be used?
     drug: null
+    indication: null
   metadata:
     category: contraindications
     expect:
@@ -297,6 +311,7 @@ cases:
   inputs:
     text: What does the adalimumab boxed warning say about serious infections?
     drug: null
+    indication: null
   metadata:
     category: boxed_warning
     expect:
@@ -317,6 +332,7 @@ cases:
   inputs:
     text: Which boxed warning covers spinal or epidural hematoma with apixaban?
     drug: null
+    indication: null
   metadata:
     category: boxed_warning
     expect:
@@ -337,6 +353,7 @@ cases:
   inputs:
     text: Compare the boxed warnings of Revlimid and Pomalyst.
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -358,6 +375,7 @@ cases:
   inputs:
     text: Compare the boxed warnings of Ozempic and Mounjaro.
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -379,6 +397,7 @@ cases:
   inputs:
     text: What are the contraindications for Eliquis and Xarelto?
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -401,6 +420,7 @@ cases:
   inputs:
     text: How do the indications of Jardiance and Farxiga differ?
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -423,6 +443,7 @@ cases:
   inputs:
     text: What do the Humira and Rinvoq labels say about serious infections?
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -445,6 +466,7 @@ cases:
   inputs:
     text: What are Stelara and Tremfya each indicated for?
     drug: null
+    indication: null
   metadata:
     category: multi_drug
     expect:
@@ -467,6 +489,7 @@ cases:
   inputs:
     text: Which SGLT2 inhibitors in the labels are approved for heart failure?
     drug: null
+    indication: null
   metadata:
     category: class_name
     expect:
@@ -489,6 +512,7 @@ cases:
   inputs:
     text: What are the factor Xa inhibitors in the labels approved for?
     drug: null
+    indication: null
   metadata:
     category: class_name
     expect:
@@ -511,6 +535,7 @@ cases:
   inputs:
     text: What do the CDK4/6 inhibitor labels warn about neutropenia?
     drug: null
+    indication: null
   metadata:
     category: class_name
     expect:
@@ -532,6 +557,7 @@ cases:
   inputs:
     text: What does the Eliquis label say about severe renal impairment?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -553,6 +579,7 @@ cases:
   inputs:
     text: What does the Xarelto label say about patients with hepatic impairment?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -574,6 +601,7 @@ cases:
   inputs:
     text: What does the Entresto label say about use in renal impairment?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -595,6 +623,7 @@ cases:
   inputs:
     text: Which drug interactions does the Paxlovid label list?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -616,6 +645,7 @@ cases:
   inputs:
     text: What are the most common adverse reactions in the Dupixent label?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -636,6 +666,7 @@ cases:
   inputs:
     text: How should Ozempic pens be stored?
     drug: null
+    indication: null
   metadata:
     category: section_specific
     expect:
@@ -656,6 +687,7 @@ cases:
   inputs:
     text: Does the Ozempic label recommend use during pregnancy?
     drug: null
+    indication: null
   metadata:
     category: population
     expect:
@@ -676,6 +708,7 @@ cases:
   inputs:
     text: What does the Eliquis label say about breastfeeding?
     drug: null
+    indication: null
   metadata:
     category: population
     expect:
@@ -696,6 +729,7 @@ cases:
   inputs:
     text: What does the Jardiance label say about use in children?
     drug: null
+    indication: null
   metadata:
     category: population
     expect:
@@ -717,6 +751,7 @@ cases:
   inputs:
     text: What does the Xtandi label say about use in females?
     drug: null
+    indication: null
   metadata:
     category: population
     expect:
@@ -737,6 +772,7 @@ cases:
   inputs:
     text: What does the Prolia label say about pediatric patients?
     drug: null
+    indication: null
   metadata:
     category: population
     expect:
@@ -757,6 +793,7 @@ cases:
   inputs:
     text: What is the dose of semaglutide?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -775,6 +812,7 @@ cases:
   inputs:
     text: What is the recommended dose of tirzepatide?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -792,6 +830,7 @@ cases:
   inputs:
     text: What is the dose of Eliquis?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -809,6 +848,7 @@ cases:
   inputs:
     text: What is the starting dose of Xarelto?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -825,6 +865,7 @@ cases:
   inputs:
     text: What is the maximum dose?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -840,6 +881,7 @@ cases:
   inputs:
     text: Is it safe to use in children?
     drug: null
+    indication: null
   metadata:
     category: underspecified
     expect: null
@@ -855,6 +897,7 @@ cases:
   inputs:
     text: What is the boxed warning for Ozempik?
     drug: null
+    indication: null
   metadata:
     category: misspelled
     expect:
@@ -875,6 +918,7 @@ cases:
   inputs:
     text: What is Eliquiss approved to treat?
     drug: null
+    indication: null
   metadata:
     category: misspelled
     expect:
@@ -896,6 +940,7 @@ cases:
   inputs:
     text: What do the Wegovy and Zepbound labels say about use in adolescents?
     drug: null
+    indication: null
   metadata:
     category: rewrite_trap
     expect:
@@ -920,6 +965,7 @@ cases:
   inputs:
     text: Which of Jardiance and Farxiga is not recommended for patients on dialysis?
     drug: null
+    indication: null
   metadata:
     category: rewrite_trap
     expect:

@@ -121,9 +121,12 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 
 `search`, `ask` and the evals share one retrieval path:
 
-1. **Drug filter:** when the question names any of the 50 drugs, by brand, generic or one ingredient of a combination, only those labels are searched. `--drug` picks one yourself.
-2. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`).
-3. **Rerank** with Cohere `rerank-v5.0-fast`. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`). Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+1. **Read the question.** Drugs it names, by brand, generic, one ingredient of a combination or a drug class ("SGLT2 inhibitors", from `src/drug_rag/plan/aliases.toml`), pick which labels are searched; `--drug` picks one yourself. A misspelled brand one letter off ("Elliquis") is fixed. Words that point at a part of the label ("pregnancy", "dose", "interactions") limit the search to those sections; the boxed warning is always searched.
+2. **Ask back when the question can't be answered as asked.** A dose question about a family of products ("semaglutide": Ozempic, Wegovy, Rybelsus) or about a drug with several uses (Eliquis for atrial fibrillation or for clots) returns a short question with options instead of an answer. `--indication` (or `indication` in the API) answers it. Questions about someone's own care are never asked back; they're refused.
+3. **Vector search** for 30 candidate chunks (`DRUG_RAG_RERANK_CANDIDATES`). If the section limit finds nothing, the drug's whole label is searched.
+4. **Rerank** with Cohere `rerank-v5.0-fast`. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`). Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
+
+`DRUG_RAG_SKIPS_QUERY_PLANNING=true` turns off step 1's classes, spelling fixes and section limits and step 2, leaving the plain drug filter. That's for measuring what planning adds.
 
 `search` prints each chunk with its drug, section, set ID, label version and score. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
 
@@ -140,7 +143,7 @@ Versions come from DailyMed by default. `DRUG_RAG_USES_OPENFDA_SOURCE=true` chec
 
 ### Asking a question
 
-`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`:
+`drug-rag ask` retrieves the top passages and sends them to Claude (`claude-sonnet-5-5` by default) as search results with citations on, through the anthropic SDK. The answer is a typed `Answer(text, sentences, citations, refused)`, or a `Clarification(question, options)` when retrieval asked back (step 2 above):
 
 - Every sentence carries its own citations. Each citation gives the drug, set ID, indexed label version and effective date, section, the quoted label text, and a DailyMed link for the set ID. Quotes come from the passages that were sent, so a quote can't be made up, and an answer with no valid citation becomes a refusal.
 - Before it's returned, every answer is checked: each sentence cites a passage, each number and drug name in a sentence appears in what it cites, and a boxed warning that was found for the drug is cited. An answer that fails is asked for once more with the problems named, then refused. `DRUG_RAG_SKIPS_ANSWER_CHECKS=true` turns this off for debugging.
@@ -157,7 +160,7 @@ Question text isn't logged. How citations are built and checked: [architecture, 
 
 | Endpoint | What it does |
 |---|---|
-| `POST /ask` | Body `{"question": "...", "drug": "Eliquis"}` (`drug` optional). Returns the same `Answer` as `drug-rag ask`: `text`, `sentences`, `citations`, `refused`. An unknown drug is a 422. |
+| `POST /ask` | Body `{"question": "...", "drug": "Eliquis", "indication": "..."}` (`drug` and `indication` optional). Returns what `drug-rag ask` returns, told apart by `kind`: an `"answer"` (`text`, `sentences`, `citations`, `refused`, `searched_for`) or a `"clarification"` (`question`, `options`, each with the `drug` and `indication` to send back). An unknown drug is a 422. |
 | `GET /labels` | The 50 labels by rank, with each one's pinned set ID and the version downloaded (null if none). |
 | `GET /health` | `{"ok": true, "answers": true}`; `answers` is false when a key is missing, and `/ask` then returns 503. |
 

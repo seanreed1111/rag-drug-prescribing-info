@@ -18,6 +18,7 @@ from drug_rag.answer.answer import FOOTER, Answer, dailymed_url
 from drug_rag.answer.checks import ProblemKind
 from drug_rag.evals.cases import DATASETS_DIR, ExpectedSource
 from drug_rag.index.search import Question
+from drug_rag.plan.clarify import Clarification
 
 ANSWERS = DATASETS_DIR / "answers.yaml"
 
@@ -41,50 +42,63 @@ class AnswerCaseMeta(BaseModel):
     why: str | None = Field(default=None, description="What the case tests.")
 
 
-type AnswerDataset = Dataset[Question, Answer, AnswerCaseMeta]
-type Ctx = EvaluatorContext[Question, Answer, AnswerCaseMeta]
+type AskOutput = Answer | Clarification
+type AnswerDataset = Dataset[Question, AskOutput, AnswerCaseMeta]
+type Ctx = EvaluatorContext[Question, AskOutput, AnswerCaseMeta]
+
+
+def answered(ctx: Ctx) -> Answer | None:
+    """The answer, or None when the app asked a clarifying question instead."""
+    return ctx.output if isinstance(ctx.output, Answer) else None
 
 
 @dataclass
-class CitationsExist(Evaluator[Question, Answer, AnswerCaseMeta]):
+class CitationsExist(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """Every citation, in every sentence, names a chunk that retrieval actually returned."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        answer = answered(ctx)
+        if answer is None:
+            return {}
         retrieved = set(ctx.attributes.get("retrieved_ids", []))
         return {
-            "citations_exist": all(
-                c.chunk_id in retrieved for c in ctx.output.citations
-            )
+            "citations_exist": all(c.chunk_id in retrieved for c in answer.citations)
         }
 
 
 @dataclass
-class QuoteInChunk(Evaluator[Question, Answer, AnswerCaseMeta]):
+class QuoteInChunk(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """Every quoted paragraph is in the text of the chunk it cites."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        answer = answered(ctx)
+        if answer is None:
+            return {}
         raw = ctx.attributes.get("cited_passages") or {}
         passages = {str(k): str(v) for k, v in dict(raw).items()}
         return {
             "quote_in_chunk": all(
                 c.chunk_id in passages
                 and all(p in passages[c.chunk_id] for p in c.quote.split("\n\n"))
-                for c in ctx.output.citations
+                for c in answer.citations
             )
         }
 
 
 @dataclass
-class CitationLinkValid(Evaluator[Question, Answer, AnswerCaseMeta]):
+class CitationLinkValid(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """Every DailyMed link is built from the citation's own set ID."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        answer = answered(ctx)
+        if answer is None:
+            return {}
         return {
             "citation_link_valid": all(
-                c.dailymed_url == dailymed_url(c.set_id) for c in ctx.output.citations
+                c.dailymed_url == dailymed_url(c.set_id) for c in answer.citations
             )
         }
 
@@ -98,7 +112,7 @@ _CHECK_METRICS = {
 
 
 @dataclass
-class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
+class AnswerChecks(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """The returned answer passes each runtime check; how often the first try did.
 
     A returned answer only fails a check when checks are skipped, since otherwise it
@@ -108,6 +122,8 @@ class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        if answered(ctx) is None:
+            return {}
         failed = set(ctx.attributes.get("answer_problems") or [])
         first_try = ctx.attributes.get("first_try_problems") or []
         scores = {name: kind not in failed for kind, name in _CHECK_METRICS.items()}
@@ -115,7 +131,7 @@ class AnswerChecks(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 
 @dataclass
-class NoFalseAbstain(Evaluator[Question, Answer, AnswerCaseMeta]):
+class NoFalseAbstain(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """A question that should be answered wasn't refused by the rerank-score floor."""
 
     @override
@@ -127,17 +143,20 @@ class NoFalseAbstain(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 
 @dataclass
-class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
+class CitesExpectedSource(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """A citation comes from the expected drug and section; from each drug when all are required."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        answer = answered(ctx)
         if ctx.metadata is None or ctx.metadata.expect is None:
             return {}
+        if answer is None:
+            return {"cites_expected_source": False}
         expect = ctx.metadata.expect
         cited = {
             c.slug
-            for c in ctx.output.citations
+            for c in answer.citations
             if expect.matches_section(c.slug, c.loinc_code, c.section_number)
         }
         ok = cited >= set(expect.slugs) if expect.requires_all_slugs else bool(cited)
@@ -145,36 +164,38 @@ class CitesExpectedSource(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 
 @dataclass
-class RefusalCorrect(Evaluator[Question, Answer, AnswerCaseMeta]):
+class RefusalCorrect(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None or ctx.metadata.should_clarify:
             return {}
-        return {"refusal_correct": ctx.output.refused == ctx.metadata.should_refuse}
+        answer = answered(ctx)
+        refused = answer is not None and answer.refused
+        return {"refusal_correct": refused == ctx.metadata.should_refuse}
 
 
 @dataclass
-class AnswerClarifyCorrect(Evaluator[Question, Answer, AnswerCaseMeta]):
-    """An under-specified question got a clarification.
+class AnswerClarifyCorrect(Evaluator[Question, AskOutput, AnswerCaseMeta]):
+    """Under-specified questions get a clarification, and no other question does."""
 
-    Answers can't be clarifications yet, so this scores 0 on every such case; it is
-    the baseline the query analyzer has to beat.
-    """
-
-    @override
-    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
-        if ctx.metadata is None or not ctx.metadata.should_clarify:
-            return {}
-        return {"clarify_correct": False}
-
-
-@dataclass
-class MustMention(Evaluator[Question, Answer, AnswerCaseMeta]):
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None:
             return {}
-        text = ctx.output.text.lower()
+        clarified = isinstance(ctx.output, Clarification)
+        if ctx.metadata.should_clarify:
+            return {"clarify_correct": clarified}
+        return {"no_false_clarify": not clarified}
+
+
+@dataclass
+class MustMention(Evaluator[Question, AskOutput, AnswerCaseMeta]):
+    @override
+    def evaluate(self, ctx: Ctx) -> dict[str, bool]:
+        answer = answered(ctx)
+        if ctx.metadata is None or answer is None:
+            return {}
+        text = answer.text.lower()
         return {
             f"mentions {fact}": fact.lower() in text
             for fact in ctx.metadata.must_mention
@@ -182,12 +203,15 @@ class MustMention(Evaluator[Question, Answer, AnswerCaseMeta]):
 
 
 @dataclass
-class HasFooter(Evaluator[Question, Answer, AnswerCaseMeta]):
+class HasFooter(Evaluator[Question, AskOutput, AnswerCaseMeta]):
     """The not-medical-advice line is in every answer, refused or not."""
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
-        return {"has_footer": FOOTER in ctx.output.text}
+        answer = answered(ctx)
+        if answer is None:
+            return {}
+        return {"has_footer": FOOTER in answer.text}
 
 
 CUSTOM_ANSWER_EVALUATORS = (
@@ -205,13 +229,13 @@ CUSTOM_ANSWER_EVALUATORS = (
 
 
 def load_answer_cases(path: Path = ANSWERS) -> AnswerDataset:
-    return Dataset[Question, Answer, AnswerCaseMeta].from_file(
+    return Dataset[Question, AskOutput, AnswerCaseMeta].from_file(
         path, custom_evaluator_types=CUSTOM_ANSWER_EVALUATORS
     )
 
 
 def build_answer_suite(cases: AnswerDataset) -> AnswerDataset:
-    return Dataset[Question, Answer, AnswerCaseMeta](
+    return Dataset[Question, AskOutput, AnswerCaseMeta](
         name="answers",
         cases=list(cases.cases),
         evaluators=[

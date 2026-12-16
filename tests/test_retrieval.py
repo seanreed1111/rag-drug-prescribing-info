@@ -14,7 +14,9 @@ from drug_rag.index.drugs import DrugMatcher, UnknownDrugError
 from drug_rag.index.embed import HashingEmbedder
 from drug_rag.index.ingest import ingest
 from drug_rag.index.rerank import CohereReranker, Ranked
-from drug_rag.index.search import Question, drug_filter, retrieve
+from drug_rag.index.search import Question, retrieve
+from drug_rag.plan.aliases import Aliases, load_aliases
+from drug_rag.plan.analyze import Analyzer
 from drug_rag.settings import Settings
 from drug_rag.sources.catalog import load_catalog
 from tests.test_index import _catalog, _store, _write_label
@@ -59,10 +61,10 @@ def test_a_picked_drug_must_be_indexed(drugs: DrugMatcher) -> None:
         drugs.named("lisinopril")
 
 
-def test_picked_drug_wins_over_names_in_the_text(drugs: DrugMatcher) -> None:
-    question = Question(text="Ozempic versus Mounjaro?", drug="Mounjaro")
-    assert drug_filter(question, drugs) == ["mounjaro"]
-    assert drug_filter(question, None) == []
+def test_picked_drug_wins_over_names_in_the_text() -> None:
+    analyzer = Analyzer(CATALOG, load_aliases())
+    got = analyzer.analyze("Ozempic versus Mounjaro?", drug="Mounjaro", indication=None)
+    assert got.slugs == ("mounjaro",)
 
 
 class FakeReranker:
@@ -101,7 +103,7 @@ async def test_rerank_reorders_a_larger_candidate_pool(
         embedder,
         store,
         k=2,
-        drugs=DrugMatcher(_catalog("examplol")),
+        analyzer=Analyzer(_catalog("examplol"), Aliases(), skips_planning=True),
         reranker=reranker,
         candidates=10,
     )

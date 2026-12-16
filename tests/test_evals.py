@@ -30,6 +30,7 @@ from drug_rag.evals.generate import check_cases, generate_cases
 from drug_rag.evals.suites import Suite, Thresholds, averages, failures, run_suite
 from drug_rag.index.embed import HashingEmbedder
 from drug_rag.index.ingest import ingest
+from drug_rag.plan.clarify import Clarification, ClarifyOption
 from drug_rag.index.search import Question, RetrievalResult, RetrievedChunk, retrieve
 from drug_rag.parse.chunk import ChunkMetadata
 from drug_rag.parse.spl import SectionKind
@@ -216,14 +217,17 @@ def _hit(slug: str, number: str, loinc: str = "42229-5") -> RetrievedChunk:
 
 
 def _ctx(
-    meta: CaseMeta, hits: list[RetrievedChunk], **attributes: object
+    meta: CaseMeta,
+    hits: list[RetrievedChunk],
+    clarification: Clarification | None = None,
+    **attributes: object,
 ) -> EvaluatorContext[Question, RetrievalResult, CaseMeta]:
     return EvaluatorContext(
         name="t",
         inputs=Question(text="Which of Aa and Bb is not for dialysis?"),
         metadata=meta,
         expected_output=None,
-        output=RetrievalResult(hits=hits),
+        output=RetrievalResult(hits=hits, clarification=clarification),
         duration=0.1,
         _span_tree=SpanTreeRecordingError("none"),
         attributes=dict(attributes),
@@ -257,12 +261,25 @@ def test_section_hit_counts_the_top_three_only() -> None:
     assert SectionHit().evaluate(_ctx(meta, late[1:])) == {"section_hit_at_3": True}
 
 
-def test_clarify_scores_record_the_baseline() -> None:
-    ask = _meta(Category.UNDERSPECIFIED, clarify={"min_options": 2})
+def test_clarify_scores_need_a_clarification_with_the_right_options() -> None:
+    ask = _meta(
+        Category.UNDERSPECIFIED,
+        clarify={"options_include": ["wegovy"], "min_options": 2},
+    )
     search = _meta(Category.DOSING, expect={"slugs": ["aa"]})
+    both = Clarification(
+        question="Which?",
+        options=[ClarifyOption(label="Ozempic"), ClarifyOption(label="Wegovy")],
+    )
+    one = Clarification(question="Which?", options=[ClarifyOption(label="Wegovy")])
     assert ClarifyCorrect().evaluate(_ctx(ask, [])) == {"clarify_correct": False}
+    assert ClarifyCorrect().evaluate(_ctx(ask, [], both)) == {"clarify_correct": True}
+    assert ClarifyCorrect().evaluate(_ctx(ask, [], one)) == {"clarify_correct": False}
     assert ClarifyCorrect().evaluate(_ctx(search, [])) == {}
     assert NoFalseClarify().evaluate(_ctx(search, [])) == {"no_false_clarify": True}
+    assert NoFalseClarify().evaluate(_ctx(search, [], one)) == {
+        "no_false_clarify": False
+    }
     assert NoFalseClarify().evaluate(_ctx(ask, [])) == {}
 
 

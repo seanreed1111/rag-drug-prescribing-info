@@ -19,6 +19,7 @@ from drug_rag.answer.answer import (
 from drug_rag.api import MAX_QUESTION_CHARS, AskFn, create_app
 from drug_rag.index.drugs import UnknownDrugError
 from drug_rag.index.search import Question
+from drug_rag.plan.clarify import Clarification, ClarifyOption
 from drug_rag.sources.catalog import Catalog
 from drug_rag.sources.manifest import Manifest, ManifestEntry
 
@@ -128,6 +129,42 @@ async def test_ask_returns_the_answer(manifest_path: Path) -> None:
     assert response.status_code == 200
     assert Answer.model_validate(response.json()) == ANSWER
     assert seen == [Question(text="Boxed warning?", drug="Eliquis")]
+
+
+async def test_ask_returns_a_clarification_and_takes_the_picked_option(
+    manifest_path: Path,
+) -> None:
+    seen: list[Question] = []
+    clarification = Clarification(
+        question="Which use of Eliquis do you mean?",
+        options=[
+            ClarifyOption(
+                label="Treatment of DVT", drug="Eliquis", indication="Treatment of DVT"
+            )
+        ],
+    )
+
+    async def ask(question: Question) -> Answer | Clarification:
+        seen.append(question)
+        return clarification if question.indication is None else ANSWER
+
+    async with _client(ask, manifest_path) as client:
+        first = await client.post("/ask", json={"question": "Eliquis dose?"})
+        option = first.json()["options"][0]
+        second = await client.post(
+            "/ask",
+            json={
+                "question": "Eliquis dose?",
+                "drug": option["drug"],
+                "indication": option["indication"],
+            },
+        )
+    assert first.json()["kind"] == "clarification"
+    assert Clarification.model_validate(first.json()) == clarification
+    assert second.json()["kind"] == "answer"
+    assert seen[1] == Question(
+        text="Eliquis dose?", drug="Eliquis", indication="Treatment of DVT"
+    )
 
 
 async def test_ask_unknown_drug_is_422(manifest_path: Path) -> None:

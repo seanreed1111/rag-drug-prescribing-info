@@ -375,6 +375,74 @@
       "title": "ChunkMetadata",
       "type": "object"
     },
+    "Clarification": {
+      "description": "A question back to the user, asked instead of searching. No model call.",
+      "properties": {
+        "kind": {
+          "const": "clarification",
+          "default": "clarification",
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "options": {
+          "description": "Readings to pick from; empty when the user has to name the drug.",
+          "items": {
+            "$ref": "#/$defs/ClarifyOption"
+          },
+          "title": "Options",
+          "type": "array"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "title": "Clarification",
+      "type": "object"
+    },
+    "ClarifyOption": {
+      "properties": {
+        "label": {
+          "description": "What to show the user, e.g. Wegovy.",
+          "title": "Label",
+          "type": "string"
+        },
+        "drug": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Send this as `drug` when the user picks it.",
+          "title": "Drug"
+        },
+        "indication": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Send this as `indication` when the user picks it.",
+          "title": "Indication"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "ClarifyOption",
+      "type": "object"
+    },
     "ExpectedClarification": {
       "additionalProperties": false,
       "description": "The app should ask the user instead of searching, offering these choices.",
@@ -975,6 +1043,19 @@
           "default": null,
           "description": "Limit the search to this brand or generic, if the user picked one.",
           "title": "Drug"
+        },
+        "indication": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the drug is for, when the user picked one from a clarification.",
+          "title": "Indication"
         }
       },
       "required": [
@@ -999,6 +1080,42 @@
           },
           "title": "Drug Filter",
           "type": "array"
+        },
+        "section_filter": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Section-number prefixes the search was limited to; boxed warnings always pass.",
+          "title": "Section Filter"
+        },
+        "searched_for": {
+          "description": "Drug names a misspelling was corrected to.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Searched For",
+          "type": "array"
+        },
+        "clarification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Clarification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Asked instead of searching; hits is empty when this is set."
         }
       },
       "required": [

@@ -121,17 +121,25 @@ class SectionHit(Evaluator[Question, RetrievalResult, CaseMeta]):
 
 @dataclass
 class ClarifyCorrect(Evaluator[Question, RetrievalResult, CaseMeta]):
-    """An under-specified question was answered with a clarification.
+    """An under-specified question was asked back, with the options it should offer.
 
-    Retrieval can't ask the user yet, so this scores 0 on every such case; it records
-    the baseline the query analyzer has to beat.
+    Each of ``options_include`` must appear (case-insensitive) in some option's label.
     """
 
     @override
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None or ctx.metadata.clarify is None:
             return {}
-        return {"clarify_correct": False}
+        asked = ctx.output.clarification
+        if asked is None:
+            return {"clarify_correct": False}
+        expect = ctx.metadata.clarify
+        labels = [o.label.lower() for o in asked.options]
+        offered = all(
+            any(want.lower() in label for label in labels)
+            for want in expect.options_include
+        )
+        return {"clarify_correct": offered and len(asked.options) >= expect.min_options}
 
 
 @dataclass
@@ -142,7 +150,7 @@ class NoFalseClarify(Evaluator[Question, RetrievalResult, CaseMeta]):
     def evaluate(self, ctx: Ctx) -> dict[str, bool]:
         if ctx.metadata is None or ctx.metadata.clarify is not None:
             return {}
-        return {"no_false_clarify": True}
+        return {"no_false_clarify": ctx.output.clarification is None}
 
 
 @dataclass

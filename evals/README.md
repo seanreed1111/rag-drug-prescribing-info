@@ -32,7 +32,7 @@ These cover the questions one-pass retrieval handles badly. Every case names its
 | `misspelled` | 2 | What is the boxed warning for Ozempik? | `hit_at_k` on the intended drug |
 | `rewrite_trap` | 2 | Which of Jardiance and Farxiga is not recommended for patients on dialysis? | `keeps_words`: every search text keeps `must_keep`; `drug_coverage` |
 
-An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Their thresholds start at 0 so a run records the baseline; the targets are `drug_coverage` 0.95, `clarify_correct` 1.0 and `no_false_clarify` 1.0.
+An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Both gate at 1.0: the question analyzer (`src/drug_rag/plan/analyze.py`) decides them from the catalog, `aliases.toml` and the index's section titles, with no paid call. The two Eliquis and Xarelto dose cases depend on those labels' section 1 titles naming more than one use, so check them after the first index build. `drug_coverage` (target 0.95) and `section_hit_at_3` stay at 0 until a run records the baseline.
 
 The answer evaluators are deterministic. Faithfulness, whether an answer says only what its cited passages say, needs an LLM judge, so it has its own suite.
 

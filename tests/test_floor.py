@@ -8,8 +8,8 @@ import pytest
 from pydantic import ValidationError
 from pydantic_evals import Case, Dataset
 
-from drug_rag.answer.answer import FOOTER, WEAK_MATCH, Answer
-from drug_rag.evals.answers import AnswerCaseMeta
+from drug_rag.answer.answer import FOOTER, WEAK_MATCH
+from drug_rag.evals.answers import AnswerCaseMeta, AskOutput
 from drug_rag.evals.floor import FloorPoint, suggest_floor, top_scores
 from drug_rag.evals.suites import averages, run_answer_suite
 from drug_rag.index.search import Question
@@ -86,7 +86,7 @@ async def test_answer_suite_counts_false_abstains(
         min_rerank_score=0.5,
         reranker=FixedScoreReranker(0.1),
     )
-    cases = Dataset[Question, Answer, AnswerCaseMeta](
+    cases = Dataset[Question, AskOutput, AnswerCaseMeta](
         name="t",
         cases=[
             Case(

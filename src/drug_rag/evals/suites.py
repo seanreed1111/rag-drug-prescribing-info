@@ -14,8 +14,12 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import MaxDuration
 from pydantic_evals.reporting import EvaluationReport
 
-from drug_rag.answer.answer import Answer
-from drug_rag.evals.answers import AnswerCaseMeta, AnswerDataset, build_answer_suite
+from drug_rag.evals.answers import (
+    AnswerCaseMeta,
+    AnswerDataset,
+    AskOutput,
+    build_answer_suite,
+)
 from drug_rag.evals.cases import (
     SAFETY_CATEGORIES,
     CaseMeta,
@@ -133,7 +137,7 @@ async def run_suite(
     )
 
 
-type AnswerFn = Callable[[Question], Awaitable[Answer]]
+type AnswerFn = Callable[[Question], Awaitable[AskOutput]]
 
 
 async def run_answer_suite(
@@ -143,7 +147,7 @@ async def run_answer_suite(
     repeat: int = 3,
     max_concurrency: int = 4,
     progress: bool = False,
-) -> EvaluationReport[Question, Answer, AnswerCaseMeta]:
+) -> EvaluationReport[Question, AskOutput, AnswerCaseMeta]:
     """Answers vary run to run, so each case runs ``repeat`` times."""
     return await build_answer_suite(cases).evaluate(
         answer,
@@ -155,13 +159,13 @@ async def run_answer_suite(
 
 
 async def run_faithfulness_suite(
-    cases: list[Case[Question, Answer, AnswerCaseMeta]],
+    cases: list[Case[Question, AskOutput, AnswerCaseMeta]],
     answer: AnswerFn,
     judge_model: Model | str,
     *,
     max_concurrency: int = 4,
     progress: bool = False,
-) -> EvaluationReport[Question, Answer, AnswerCaseMeta]:
+) -> EvaluationReport[Question, AskOutput, AnswerCaseMeta]:
     return await build_faithfulness_suite(cases, judge_model).evaluate(
         answer, name="faithfulness", max_concurrency=max_concurrency, progress=progress
     )
