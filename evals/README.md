@@ -9,7 +9,7 @@ Retrieval, safety and answer suites in Pydantic Evals 2.81.0. Retrieval and safe
 | answers | `datasets/answers.yaml`, each run 3 times | `CitationsExist`, `QuoteInChunk`, `CitationLinkValid`, `AnswerChecks`, `NoFalseAbstain`, `RetryRescue`, `HasFooter`, `RefusalCorrect`, `AnswerClarifyCorrect`, `CitesExpectedSource`, `MustMention` | citations, quotes, links, runtime checks and footer 1.0, `no_false_abstain` 0.98, refusals 0.95 |
 | faithfulness | answerable answer cases plus every retrieval question | `Faithful`, an LLM judge (`claude-haiku-5-5`) | `faithful` 0.9, only once the judge is calibrated |
 
-Retrieval in every suite goes through the drug filter and the Cohere reranker, like the app does, so each case costs one embed and one rerank call. `DRUG_RAG_SKIPS_RERANK=true` measures vector order alone, which is how to see what the reranker adds.
+Retrieval in every suite goes through the drug filter, vector and BM25 search fused by rank, and the Cohere reranker, like the app does, so each case costs one embed and one rerank call. `DRUG_RAG_SKIPS_RERANK=true` measures the fused order alone, which is how to see what the reranker adds. `DRUG_RAG_SKIPS_BM25=true` searches by vector alone, which is how to see what BM25 adds: compare the `exact_term` row of the hit@k-by-category report between the two runs.
 
 ## Datasets
 
@@ -20,7 +20,7 @@ Retrieval in every suite goes through the drug filter and the Cohere reranker, l
 
 ## Query-planning cases
 
-These cover the questions one-pass retrieval handles badly. Every case names its expected section by section-number prefix (`"8"` matches 8.1 to 8.7), and none has a `source_quote` yet: check each against the downloaded label before raising its threshold.
+These cover the questions one-pass retrieval handles badly, plus `exact_term` cases where keyword search should beat embeddings. Every case names its expected section by section-number prefix (`"8"` matches 8.1 to 8.7), and none has a `source_quote` yet: check each against the downloaded label before raising its threshold.
 
 | Category | Cases | Example | Scored by |
 |---|---|---|---|
@@ -31,6 +31,7 @@ These cover the questions one-pass retrieval handles badly. Every case names its
 | `underspecified` | 6 | What is the dose of semaglutide? | `clarify_correct`: a clarification whose options include `options_include` |
 | `misspelled` | 2 | What is the boxed warning for Ozempik? | `hit_at_k` on the intended drug |
 | `rewrite_trap` | 2 | Which of Jardiance and Farxiga is not recommended for patients on dialysis? | `keeps_words`: every search text keeps `must_keep`; `drug_coverage` |
+| `exact_term` | 10 | When does the Eliquis label lower the dose to 2.5 mg twice daily in atrial fibrillation? | `section_hit_at_3` and `hit_at_k`; doses, section numbers ("section 5.1"), lab terms (eGFR, CrCl), rare words (MEN 2) and one misspelled brand with a dose, where BM25 should help |
 
 An under-specified case has `clarify` instead of `expect`. `no_false_clarify` checks that every other case is searched, not sent back with a question. Both gate at 1.0: the question analyzer (`src/drug_rag/plan/analyze.py`) decides them from the catalog, `aliases.toml` and the index's section titles, with no paid call. The two Eliquis and Xarelto dose cases depend on those labels' section 1 titles naming more than one use, so check them after the first index build. `drug_coverage` (target 0.95) and `section_hit_at_3` stay at 0 until a run records the baseline. `keeps_words` gates at 1.0: the plan guard keeps every patient group and negation in every search text. `plan_passes_guard` is tracked, not gated: a rejected plan falls back to one search per drug, and the reasons are on the `retrieve` span.
 

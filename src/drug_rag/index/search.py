@@ -12,21 +12,24 @@ evals measure the real retrieval path:
    indexed drug go to the planner first; a plan that fails ``plan.guard`` is dropped
    and the per-drug searches run instead, and a question naming only drugs that
    aren't indexed returns no hits without searching.
-3. Embed every search text in one call, then vector search for ``candidates``
-   chunks per search, inside its labels and sections. A section filter that finds
-   nothing is dropped and the search runs again.
+3. Embed every search text in one call. For each search, inside its labels and
+   sections, take ``candidates`` chunks from vector search and ``candidates`` from
+   BM25 keyword search, and fuse the two lists by reciprocal rank into
+   ``candidates`` chunks. A section filter that finds nothing in either is dropped
+   and the search runs again. Without a keyword index, the vector list is used
+   alone.
 4. Rerank each search's candidates against its own text.
 5. A search is weak when it found nothing or its best rerank score is under
    ``min_rerank_score``. Every weak search is retried once, in one retry pass per
-   request, with a changed strategy: ``retry_candidates`` candidates instead of
-   ``candidates``, and its section filter dropped if it had one. The query vector
-   is reused, so a retry costs one rerank and no embed. A search still weak after
-   that is dropped, and its drug is listed in ``not_found``. When every search is
+   request, with a changed strategy: ``retry_candidates`` candidates from each
+   list instead of ``candidates``, and its section filter dropped if it had one.
+   The query vector is reused, so a retry costs one rerank and no embed. A search
+   still weak after that is dropped, and its drug is listed in ``not_found``. When every search is
    dropped, nothing is returned and ``abstained`` says why.
 6. With one search left, keep its top ``k``. With several, take the best of each in
    turn up to ``k`` (so every drug keeps a share), then rerank those against the
-   question itself for the final order. Without a reranker, the closest chunks are
-   kept by distance.
+   question itself for the final order. Without a reranker, the fused order is
+   kept.
 """
 
 from __future__ import annotations
@@ -42,6 +45,8 @@ from pydantic_ai.exceptions import AgentRunError
 from pydantic import BaseModel, ConfigDict, Field
 
 from drug_rag.index.embed import Embedder
+from drug_rag.index.fuse import Fuser, ReciprocalRankFusion
+from drug_rag.index.keyword import KeywordIndex
 from drug_rag.index.rerank import Reranker
 from drug_rag.index.store import SectionFilter, VectorStore
 from drug_rag.parse.chunk import ChunkMetadata
@@ -75,7 +80,15 @@ class RetrievedChunk(BaseModel):
     id: str
     text: str
     metadata: ChunkMetadata
-    distance: float
+    distance: float | None = Field(
+        description="Cosine distance from the query; None when only BM25 found it."
+    )
+    keyword_score: float | None = Field(
+        default=None, description="BM25 score; None when only vector search found it."
+    )
+    fused_score: float = Field(
+        description="Reciprocal rank fusion score of the vector and BM25 ranks."
+    )
     rerank_score: float | None = None
 
 
@@ -156,6 +169,8 @@ class _Run:
     hits: list[RetrievedChunk]
     sections: SectionFilter | None
     candidates: int
+    keyword_only: int = 0
+    """Candidates that only BM25 found."""
 
     @property
     def best(self) -> float | None:
@@ -210,35 +225,83 @@ async def _plan(
     )
 
 
+@dataclass(frozen=True)
+class _Sources:
+    store: VectorStore
+    keyword: KeywordIndex | None
+    fuser: Fuser
+    reranker: Reranker | None
+
+
+def _candidates(
+    search: Search,
+    vector: Sequence[float],
+    sources: _Sources,
+    *,
+    pool: int,
+    sections: SectionFilter | None,
+) -> tuple[list[RetrievedChunk], int]:
+    """Vector and BM25 candidates for one search, fused by rank, at most ``pool``."""
+    slugs = list(search.slugs) or None
+    found = sources.store.query(vector, k=pool, slugs=slugs, sections=sections)
+    keyword = (
+        sources.keyword.query(search.text, k=pool, slugs=slugs, sections=sections)
+        if sources.keyword is not None
+        else []
+    )
+    by_vector = {h.id: h for h in found}
+    by_keyword = {h.id: h for h in keyword}
+    rankings = [[h.id for h in found]]
+    if sources.keyword is not None:
+        rankings.append([h.id for h in keyword])
+    hits: list[RetrievedChunk] = []
+    for fused in sources.fuser.fuse(rankings)[:pool]:
+        v = by_vector.get(fused.id)
+        w = by_keyword.get(fused.id)
+        found_by = v if v is not None else by_keyword[fused.id]
+        hits.append(
+            RetrievedChunk(
+                id=fused.id,
+                text=found_by.text,
+                metadata=found_by.metadata,
+                distance=v.distance if v is not None else None,
+                keyword_score=w.score if w is not None else None,
+                fused_score=fused.score,
+            )
+        )
+    return hits, sum(h.distance is None for h in hits)
+
+
 async def _search(
     search: Search,
     vector: Sequence[float],
-    store: VectorStore,
-    reranker: Reranker | None,
+    sources: _Sources,
     *,
     k: int,
     pool: int,
 ) -> _Run:
-    slugs = list(search.slugs) or None
     sections = search.sections
-    found = store.query(vector, k=pool, slugs=slugs, sections=sections)
-    if not found and sections is not None:
+    hits, keyword_only = _candidates(
+        search, vector, sources, pool=pool, sections=sections
+    )
+    if not hits and sections is not None:
         sections = None
-        found = store.query(vector, k=pool, slugs=slugs)
-    hits = [
-        RetrievedChunk(id=h.id, text=h.text, metadata=h.metadata, distance=h.distance)
-        for h in found
-    ]
-    if reranker is not None and hits:
-        ranked = await reranker.rerank(search.text, [h.text for h in hits], top_n=k)
+        hits, keyword_only = _candidates(
+            search, vector, sources, pool=pool, sections=None
+        )
+    candidates = len(hits)
+    if sources.reranker is not None and hits:
+        ranked = await sources.reranker.rerank(
+            search.text, [h.text for h in hits], top_n=k
+        )
         hits = [
             hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked
         ]
-    return _Run(hits[:k], sections, len(found))
+    return _Run(hits[:k], sections, candidates, keyword_only)
 
 
 def _score(hit: RetrievedChunk) -> float:
-    return hit.rerank_score if hit.rerank_score is not None else -hit.distance
+    return hit.rerank_score if hit.rerank_score is not None else hit.fused_score
 
 
 def merge_with_quota(
@@ -276,7 +339,7 @@ async def _final_order(
     hits: list[RetrievedChunk], question: str, reranker: Reranker | None
 ) -> list[RetrievedChunk]:
     if reranker is None or len(hits) < 2:
-        return sorted(hits, key=lambda h: h.distance)
+        return sorted(hits, key=lambda h: h.fused_score, reverse=True)
     ranked = await reranker.rerank(question, [h.text for h in hits], top_n=len(hits))
     return [hits[r.index].model_copy(update={"rerank_score": r.score}) for r in ranked]
 
@@ -298,11 +361,20 @@ async def retrieve(
     analyzer: Analyzer | None = None,
     planner: Planner | None = None,
     reranker: Reranker | None = None,
+    keyword: KeywordIndex | None = None,
+    fuser: Fuser | None = None,
     candidates: int = 30,
     min_rerank_score: float = 0.0,
     retry_candidates: int | None = None,
 ) -> RetrievalResult:
-    """``retry_candidates=None`` turns the retry off; weak searches are still dropped."""
+    """``retry_candidates=None`` turns the retry off; weak searches are still dropped.
+
+    ``keyword=None`` searches by vector alone. ``fuser`` defaults to reciprocal rank
+    fusion with k = 60.
+    """
+    sources = _Sources(
+        store, keyword, fuser if fuser is not None else ReciprocalRankFusion(), reranker
+    )
     with logfire.span("retrieve", k=k, **question_attrs(question.text)) as span:
         analysis = (
             analyzer.analyze(
@@ -345,7 +417,7 @@ async def retrieve(
         pool = max(k, candidates) if reranker is not None else k
         runs = await asyncio.gather(
             *(
-                _search(search, vector, store, reranker, k=k, pool=pool)
+                _search(search, vector, sources, k=k, pool=pool)
                 for search, vector in zip(plan.searches, vectors, strict=True)
             )
         )
@@ -360,8 +432,7 @@ async def retrieve(
                     _search(
                         replace(plan.searches[i], sections=None),
                         vectors[i],
-                        store,
-                        reranker,
+                        sources,
                         k=k,
                         pool=widened,
                     )
@@ -424,6 +495,8 @@ async def retrieve(
                 "searched_for": list(analysis.searched_for),
                 "drug_classes": list(analysis.classes),
                 "candidates": sum(r.candidates for r in runs),
+                "keyword_search": keyword is not None,
+                "keyword_only_candidates": sum(r.keyword_only for r in runs),
                 "reranked": reranker is not None,
                 "search_scores": [s for s in search_scores if s is not None],
                 "retries": len(retries),

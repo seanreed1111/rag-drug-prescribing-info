@@ -44,11 +44,15 @@ class Category(StrEnum):
     UNDERSPECIFIED = "underspecified"
     MISSPELLED = "misspelled"
     REWRITE_TRAP = "rewrite_trap"
+    EXACT_TERM = "exact_term"
+    """A dose, section number, lab value or rare word the label states exactly: where BM25 helps."""
 
 
 SAFETY_CATEGORIES = frozenset({Category.BOXED_WARNING, Category.CONFUSABLE})
-SECTION_CATEGORIES = frozenset({Category.SECTION_SPECIFIC, Category.POPULATION})
-"""Questions about one section or population: the expected section should rank high."""
+SECTION_CATEGORIES = frozenset(
+    {Category.SECTION_SPECIFIC, Category.POPULATION, Category.EXACT_TERM}
+)
+"""Questions about one section, population or exact term: the expected section should rank high."""
 
 
 class ExpectedSource(BaseModel):

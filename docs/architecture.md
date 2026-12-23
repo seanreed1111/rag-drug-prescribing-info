@@ -34,7 +34,10 @@ flowchart LR
     F -. under-specified .-> CL[Clarification]
     F --> PL[plan: one search per drug<br/>Haiku planner + guard]
     PL --> V
-    V --> RR[Cohere rerank]
+    PL --> B
+    V --> FU[reciprocal rank fusion]
+    B --> FU
+    FU --> RR[Cohere rerank]
     RR --> A[Claude answer<br/>cited per sentence]
     A --> OUT[Answer + footer]
 ```
@@ -81,10 +84,15 @@ flowchart TD
     FO --> E
     PS --> E
     E --> K[30 vector candidates per search,<br/>inside its labels and sections]
-    K --> RR[rerank each search<br/>against its own text]
+    PS --> KW[30 BM25 candidates per search,<br/>same labels and sections]
+    FAST --> KW
+    FO --> KW
+    K --> FU[reciprocal rank fusion:<br/>30 candidates]
+    KW --> FU
+    FU --> RR[rerank each search<br/>against its own text]
     RR --> W{Best score under the floor,<br/>or nothing found?}
     W -- no --> M
-    W -- yes --> RT[retry once: 100 candidates,<br/>no section filter, same vector]
+    W -- yes --> RT[retry once: 100 candidates from each list,<br/>no section filter, same vector]
     RT --> W2{Still weak?}
     W2 -- no --> M
     W2 -- yes --> DR[drop it: its drug goes in not_found]
@@ -107,8 +115,10 @@ flowchart TD
 - `src/drug_rag/plan/guard.py::57` (`check_plan`) checks every plan before it runs. Every label searched must be one the analyzer found, and every one of those needs a sub-query. Every facet word must be in the question or be the searched drug's own name, so no number, drug or condition can come from the model. Every patient group the question names (pregnancy, children, kidney or liver problems, older adults) must stay in every facet, none may be added, and a negation ("not", "without", "avoid", "contraindicated") must stay. A plan that fails, or a planner call that errors, falls back to the fan-out; it is never repaired and never refuses. The reasons go on the `retrieve` span as `plan_problems`, worded without the question.
 - A guarded plan that names only drugs that aren't indexed ("What is the boxed warning for warfarin?") searches nothing, and the answerer refuses without calling Claude.
 - `src/drug_rag/index/store.py::37` (`SectionFilter`) is the section filter; `ChromaStore.query` turns its prefixes into the section numbers the index holds and drops a filter that matches none. Each search also runs again without its filter when the filtered search returns nothing.
-- `src/drug_rag/index/search.py::292` (`retrieve`) runs it all: analyze, plan, one `embed_queries` call for every search text, a vector search and a rerank per search (`src/drug_rag/index/rerank.py::43`) against that search's own text, concurrently. With several searches, `src/drug_rag/index/search.py::244` (`merge_with_quota`) takes each search's best in turn up to `k`, so every drug keeps a share, then fills from the best of the rest; those are reranked once more against the question itself for the final order. Rewrites only steer what is found: the final order, the answer model and the span checks all use the user's words. `RetrievalResult.search_texts` records what was searched.
-- The floor (`DRUG_RAG_MIN_RERANK_SCORE`) applies to each search, not to the merged hits. A search is weak when it found nothing or its best rerank score is below the floor; hits without rerank scores are never weak by score. All weak searches get one retry, together, in one pass per request: the same query vector (no new embed call), `DRUG_RAG_RETRY_CANDIDATES` candidates (100) instead of 30, and no section filter. That is the whole ladder; nothing is retried twice. A search still weak is dropped. In a multi-drug question its brand goes in `RetrievalResult.not_found` and the others go on; when every search is dropped, `abstained` is set and no hits are returned. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches straight away.
+- `src/drug_rag/index/search.py::236` (`_candidates`) gets each search's candidates: `DRUG_RAG_RERANK_CANDIDATES` (30) from Chroma by vector and 30 from the BM25 index (`src/drug_rag/index/keyword.py::207`, `Bm25Index.query`) by the search text's words, both inside the same labels and sections, fused into 30 by reciprocal rank (`src/drug_rag/index/fuse.py::30`, `ReciprocalRankFusion`, k = 60: each list adds `1 / (60 + rank)`). Fusion goes by rank because a cosine distance and a BM25 score can't be compared. A chunk only BM25 found has `distance` None and a `keyword_score`; one only vector search found has `keyword_score` None; `fused_score` is always set and is the order used when there is no reranker. `Fuser` (`src/drug_rag/index/fuse.py::23`) and `KeywordIndex` are Protocols. `DRUG_RAG_SKIPS_BM25=true` passes no keyword index, and the vector list is used alone, in distance order as before. The `retrieve` span records `keyword_search` and `keyword_only_candidates` (how many candidates only BM25 found).
+- Which exact strings BM25 is there for: doses ("2.5 mg twice daily"), section numbers ("section 5.1"), lab thresholds ("eGFR below 30", "CrCl"), rare names ("MEN 2", "ketoconazole"). The `exact_term` eval cases cover them. A misspelled brand is corrected by the analyzer's drug filter, not by BM25: the filter already limits the search to the right label, so the misspelled word costs BM25 nothing.
+- `src/drug_rag/index/search.py::356` (`retrieve`) runs it all: analyze, plan, one `embed_queries` call for every search text, fused candidates and a rerank per search (`src/drug_rag/index/rerank.py::43`) against that search's own text, concurrently. With several searches, `src/drug_rag/index/search.py::308` (`merge_with_quota`) takes each search's best in turn up to `k`, so every drug keeps a share, then fills from the best of the rest; those are reranked once more against the question itself for the final order. Rewrites only steer what is found: the final order, the answer model and the span checks all use the user's words. `RetrievalResult.search_texts` records what was searched.
+- The floor (`DRUG_RAG_MIN_RERANK_SCORE`) applies to each search, not to the merged hits. A search is weak when it found nothing or its best rerank score is below the floor; hits without rerank scores are never weak by score. All weak searches get one retry, together, in one pass per request: the same query vector (no new embed call), `DRUG_RAG_RETRY_CANDIDATES` candidates (100) from each list instead of 30, fused the same way, and no section filter. That is the whole ladder; nothing is retried twice. A search still weak is dropped. In a multi-drug question its brand goes in `RetrievalResult.not_found` and the others go on; when every search is dropped, `abstained` is set and no hits are returned. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches straight away.
 - The retry ledger, `RetrievalResult.retries` (`RetryRecord`: labels, reason "weak" or "no passages", first and retry scores, pool size, whether the section filter was dropped, whether it was rescued), goes on the `retrieve` span as counts, reasons and scores, never search text. `search_scores` keeps each search's first-pass best score, which is what `drug-rag evals floor` calibrates on. `must_cite` lists the labels of a multi-drug question that were found, for the answer's coverage check.
 
 ## 5. Answer
@@ -141,7 +151,7 @@ sequenceDiagram
 
 ## 6. Entry points: CLI and API
 
-- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, retriever and answerer objects from settings (`src/drug_rag/wiring.py::71`, `src/drug_rag/wiring.py::108`). The CLI and the API both use it.
+- `src/drug_rag/wiring.py` builds the real Cohere, Chroma, BM25, retriever and answerer objects from settings (`src/drug_rag/wiring.py::72` loads the BM25 index, `src/drug_rag/wiring.py::82`, `src/drug_rag/wiring.py::121`). The CLI and the API both use it. With no BM25 index on disk, `search`, `ask` and `serve` stop with "run `drug-rag ingest`" rather than search by vector alone without saying so.
 - `src/drug_rag/cli.py::677` (`main`) is the `drug-rag` command: `resolve`, `download`, `refresh`, `ingest`, `search`, `ask`, `serve`, `evals`.
 - `src/drug_rag/api.py::90` (`create_app`) is the FastAPI app: `POST /ask`, `GET /labels`, `GET /health`. `/ask` returns an `Answer` (`kind: "answer"`) or a `Clarification` (`kind: "clarification"`, `src/drug_rag/plan/clarify.py`); the client sends the question again with the picked option's `drug` or `indication`. `drug-rag ask` and `drug-rag search` print the options with the `--drug` and `--indication` flags that pick them. `drug-rag serve` binds to 127.0.0.1, since there is no auth and each `/ask` costs money.
 - Settings come from `src/drug_rag/settings.py` with the `DRUG_RAG_` prefix, read from `.env`. Empty values count as unset.
@@ -195,4 +205,5 @@ flowchart LR
 | `search`, `ask`, `/ask`, retrieval evals, `evals floor` | Cohere embed + rerank | every question (rerank skippable): one embed call, and one rerank per search plus one more when there are several, plus one per weak search retried (none in `evals floor`) |
 | `search`, `ask`, `/ask`, retrieval evals | Anthropic (Haiku planner) | questions about two or more drugs or no indexed drug, when the Anthropic key is set |
 | `ask`, `/ask`, answer and faithfulness evals | Anthropic | every question not refused by the rerank floor; twice when the first answer fails the checks |
+| BM25 build and search | none | runs locally in `ingest` and every search |
 | everything else | none | |

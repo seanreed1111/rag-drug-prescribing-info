@@ -21,10 +21,16 @@ All notable changes to this project will be documented in this file.
 - Faithfulness labels: each item in `evals/calibration/faithfulness_labels.json` now needs `case` and `kind`, so a labels file from before won't load; sample it again. `to_label()` takes the eval `Case` instead of the `Question`.
 - `drug-rag evals sample-faithfulness` takes questions one kind at a time (boxed warning, indications, dosing, cautions, two drugs), shuffled by `--seed`, instead of the first answers in file order, and collects 36 by default (was 30).
 - The faithfulness gate also needs at least 8 faithful and 8 unfaithful labels. `faithfulness_judge.toml` gains `labeled_faithful` and `labeled_unfaithful`, so a file from before won't load; run `drug-rag evals calibrate` again.
+- Retrieval is hybrid: every search takes 30 candidates from vector search and 30 from BM25 and fuses them by reciprocal rank (k = 60) into the 30 the reranker sees, so search results change. Run `drug-rag evals floor` again before setting `DRUG_RAG_MIN_RERANK_SCORE`, since each search's best rerank score is now taken over different candidates. `DRUG_RAG_SKIPS_BM25=true` searches by vector alone.
+- `search`, `ask` and `serve` need the BM25 index and stop with `KeywordIndexMissingError` without it; run `drug-rag ingest` once (free when no label changed). There is no silent vector-only fallback.
+- `RetrievedChunk.distance` is `None` for a chunk only BM25 found, and `RetrievedChunk` gains a required `fused_score` and an optional `keyword_score`. Without a reranker, hits are ordered by `fused_score` instead of `distance`. `retrieve()` takes `keyword` and `fuser`.
+- Eval `Category` gains `exact_term`, which `section_hit_at_3` scores; `handwritten_schema.json` changes to match.
 - `drug-rag ingest` now also builds a BM25 keyword index in `chroma_db/bm25/`, and its completeness check fails until that index matches Chroma. Run `drug-rag ingest` once on an existing index; unchanged labels aren't embedded again, so it costs nothing. `check_completeness` takes `keyword_dir`, and the `VectorStore` Protocol gains `chunks()`.
 
 ### New
 
+- Hybrid retrieval: BM25 and vector candidates fused by reciprocal rank before the Cohere rerank (`src/drug_rag/index/fuse.py`, `Fuser` Protocol). `drug-rag search` shows whether vector search, BM25 or both found each chunk.
+- 10 `exact_term` retrieval eval cases (doses, section numbers, lab terms, a rare word, a misspelled brand with a dose) for measuring what BM25 adds against `DRUG_RAG_SKIPS_BM25=true`.
 - BM25 keyword index (bm25s 0.3.17) built at ingest from the Chroma chunks, with a tokenizer that keeps doses, units and section numbers whole. See `src/drug_rag/index/keyword.py`.
 - `docs/architecture.md`: the pipeline with mermaid diagrams and `file::line` references.
 - `.claude/settings.local.json` files are no longer tracked; each machine keeps its own.

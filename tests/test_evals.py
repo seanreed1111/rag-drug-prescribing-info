@@ -184,6 +184,7 @@ def test_new_categories_have_cases() -> None:
     assert counts[Category.UNDERSPECIFIED] == 6
     assert counts[Category.MISSPELLED] == 2
     assert counts[Category.REWRITE_TRAP] == 2
+    assert counts[Category.EXACT_TERM] == 10
     multi = [
         c
         for c in cases.cases
@@ -215,7 +216,9 @@ def _hit(slug: str, number: str, loinc: str = "42229-5") -> RetrievedChunk:
         part=1,
         parts=1,
     )
-    return RetrievedChunk(id=f"{slug}:{number}", text="x", metadata=meta, distance=0.1)
+    return RetrievedChunk(
+        id=f"{slug}:{number}", text="x", metadata=meta, distance=0.1, fused_score=0.0
+    )
 
 
 def _ctx(

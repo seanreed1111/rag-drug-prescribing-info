@@ -1,4 +1,4 @@
-"""Builds the real clients from settings: Cohere, Chroma, the retrieval path and the answerer.
+"""Builds the real clients from settings: Cohere, Chroma, BM25, the retrieval path and the answerer.
 
 The CLI and the API both get their dependencies here, so they search and answer the
 same way. Each function raises MissingApiKeyError when the key it needs isn't set.
@@ -15,6 +15,7 @@ from drug_rag.answer.answer import Answerer
 from drug_rag.answer.citing import AnthropicCitingModel
 from drug_rag.index.drugs import DrugMatcher
 from drug_rag.index.embed import CohereEmbedder
+from drug_rag.index.keyword import Bm25Index
 from drug_rag.index.rerank import CohereReranker
 from drug_rag.index.search import Question, RetrievalResult, RetrieveFn, retrieve
 from drug_rag.index.store import ChromaStore
@@ -68,14 +69,25 @@ def planner(settings: Settings) -> HaikuPlanner | None:
     return HaikuPlanner(anthropic_model(settings, settings.planner_model))
 
 
+def keyword_index(settings: Settings) -> Bm25Index | None:
+    """The BM25 index `drug-rag ingest` built, or None when DRUG_RAG_SKIPS_BM25 is set.
+
+    Raises KeywordIndexMissingError, naming the fix, when there is no index yet.
+    """
+    if settings.skips_bm25:
+        return None
+    return Bm25Index.load(settings.bm25_dir)
+
+
 def retriever(settings: Settings, *, k: int, calibrating: bool = False) -> RetrieveFn:
-    """The retrieval path every command uses: analyze, plan, vector search, rerank.
+    """The retrieval path every command uses: analyze, plan, vector + BM25 search, fuse, rerank.
 
     ``calibrating`` turns the floor and the retry off, so `drug-rag evals floor`
     sees each search's first-pass score and pays for no retries.
     """
     embedder = cohere_embedder(settings)
     store = chroma_store(settings)
+    keyword = keyword_index(settings)
     reader = analyzer(settings, store)
     search_planner = planner(settings)
     reranker = (
@@ -93,6 +105,7 @@ def retriever(settings: Settings, *, k: int, calibrating: bool = False) -> Retri
             analyzer=reader,
             planner=search_planner,
             reranker=reranker,
+            keyword=keyword,
             candidates=settings.rerank_candidates,
             min_rerank_score=0.0 if calibrating else settings.min_rerank_score,
             retry_candidates=(

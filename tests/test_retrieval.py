@@ -121,7 +121,7 @@ async def test_without_a_reranker_order_is_vector_order(
     store = _store(settings)
     await ingest(_catalog("examplol"), manifest, settings, embedder, store)
     result = await retrieve(Question(text="dosage"), embedder, store, k=3)
-    distances = [h.distance for h in result.hits]
+    distances = [h.distance or 0.0 for h in result.hits]
     assert distances == sorted(distances)
     assert all(h.rerank_score is None for h in result.hits)
     assert result.drug_filter == []

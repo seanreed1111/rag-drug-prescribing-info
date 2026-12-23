@@ -987,5 +987,219 @@ cases:
     label_version: null
   expected_output: null
   evaluators: []
+- name: eliquis-2-5-mg-atrial-fibrillation
+  inputs:
+    text: When does the Eliquis label lower the dose to 2.5 mg twice daily in atrial fibrillation?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xarelto-15-mg-evening-meal
+  inputs:
+    text: Which atrial fibrillation patients take Xarelto 15 mg once daily with the evening meal?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - xarelto
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-section-5-1
+  inputs:
+    text: What does section 5.1 of the Eliquis label say?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '5.1'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: jardiance-egfr-below-30
+  inputs:
+    text: What does the Jardiance label say about an eGFR below 30 mL/min/1.73 m2?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - jardiance
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: ozempic-men-2
+  inputs:
+    text: Is Ozempic contraindicated in patients with MEN 2?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - ozempic
+      loinc_codes:
+      - 34066-1
+      section_numbers:
+      - '4'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: eliquis-ketoconazole-itraconazole
+  inputs:
+    text: What does the Eliquis label say about ketoconazole or itraconazole?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - eliquis
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '7'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: xareltto-20-mg-with-food
+  inputs:
+    text: Should Xareltto 20 mg be taken with food for atrial fibrillation?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - xarelto
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: dupixent-600-mg-atopic-dermatitis
+  inputs:
+    text: Is there a 600 mg first dose of Dupixent for atopic dermatitis?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - dupixent
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: paxlovid-300-mg-100-mg
+  inputs:
+    text: How long is Paxlovid 300 mg nirmatrelvir with 100 mg ritonavir taken?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - paxlovid
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
+- name: biktarvy-crcl-below-30
+  inputs:
+    text: Is Biktarvy recommended when CrCl is below 30 mL per minute?
+    drug: null
+    indication: null
+  metadata:
+    category: exact_term
+    expect:
+      slugs:
+      - biktarvy
+      loinc_codes: []
+      section_numbers:
+      - '2'
+      - '8'
+      boxed_warning: false
+      requires_all_slugs: false
+    clarify: null
+    must_keep: []
+    source_quote: null
+    label_version: null
+  expected_output: null
+  evaluators: []
 evaluators: []
-report_evaluators: []
