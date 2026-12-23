@@ -171,6 +171,7 @@ async def test_completeness_reports_missing_labels(
             manifest,
             store,
             embed_model="hashing-256",
+            keyword_dir=settings.bm25_dir,
         )
     assert caught.value.problems == ["missingol: no chunks in the index"]
 

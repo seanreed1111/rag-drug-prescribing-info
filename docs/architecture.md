@@ -29,6 +29,7 @@ flowchart LR
     P --> C[chunk by section]
     C --> E[Cohere embed]
     E --> V[(Chroma<br/>chroma_db/)]
+    V --> B[(BM25 index<br/>chroma_db/bm25/)]
     Q[question] --> F[analyze: drugs,<br/>sections, ask back?]
     F -. under-specified .-> CL[Clarification]
     F --> PL[plan: one search per drug<br/>Haiku planner + guard]
@@ -53,9 +54,12 @@ flowchart LR
 
 ## 3. Index
 
-- `src/drug_rag/index/ingest.py::91` (`ingest`) embeds only labels whose version changed, drops the old version's chunks, then runs a completeness check (`src/drug_rag/index/ingest.py::156`).
+- `src/drug_rag/index/ingest.py::101` (`ingest`) embeds only labels whose version changed, drops the old version's chunks, rebuilds the BM25 keyword index, then runs a completeness check (`src/drug_rag/index/ingest.py::199`).
 - Chunk ids are `{set_id}:{version}:{section}:{part}`.
-- `src/drug_rag/index/store.py::133` (`ChromaStore`) records the embedding model and dimension on the collection and refuses to mix models.
+- `src/drug_rag/index/store.py::135` (`ChromaStore`) records the embedding model and dimension on the collection and refuses to mix models.
+- `src/drug_rag/index/ingest.py::152` (`rebuild_keyword_index`) builds the BM25 index from every chunk in Chroma (`ChromaStore.chunks`, `src/drug_rag/index/store.py::305`), never from the label files, so the two indexes always hold the same chunks. It skips the build when the saved index's digest (a sha256 over every chunk id and text hash) already matches, and the completeness check fails when they differ. It costs no API call and takes about a second for the 50 labels.
+- `src/drug_rag/index/keyword.py::104` (`Bm25Index`) is BM25 from [bm25s](https://github.com/xhluca/bm25s) 0.3.17 (Lucene scoring, k1 1.5, b 0.75), saved in `chroma_dir/bm25/` (`Settings.bm25_dir`) next to the Chroma files, so the two travel together. bm25s saves numpy arrays and JSON, never pickles. `KeywordIndex` (`src/drug_rag/index/keyword.py::86`) is the Protocol.
+- `src/drug_rag/index/keyword.py::59` (`tokenize`) is built for label text: lowercase; a number with its decimals stays one token ("2.5", and section numbers like "5.1"); a number glued to a unit splits ("10mg" is "10", "mg"); thousands separators drop ("1,000" is "1000"); "µg" and "ug" become "mcg"; "sacubitril/valsartan" is two names; question words and glue ("what", "the", "of") drop, but "not", "with" and "after" stay. There is no stemming, since a stemmer would cut drug names and the vector side already matches word forms. `TOKENIZER_VERSION` is saved with the index; a change refuses the old index until `drug-rag ingest` rebuilds it.
 
 ## 4. Retrieve
 

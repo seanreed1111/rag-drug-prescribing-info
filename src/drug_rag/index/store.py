@@ -102,6 +102,8 @@ class VectorStore(Protocol):
 
     def outline(self, slug: str) -> list[OutlineEntry]: ...
 
+    def chunks(self) -> list[Chunk]: ...
+
     def info(self) -> StoreInfo: ...
 
 
@@ -298,6 +300,21 @@ class ChromaStore:
         return [
             OutlineEntry(number, titles[number])
             for number in sorted(titles, key=_number_key)
+        ]
+
+    def chunks(self) -> list[Chunk]:
+        """Every chunk in the collection, in id order; what the keyword index is built from."""
+        got = self._collection.get(include=["documents", "metadatas"])
+        docs = got["documents"] or []
+        metas: Sequence[Mapping[str, Any]] = got["metadatas"] or []
+        rows = sorted(zip(got["ids"], docs, metas, strict=True))
+        return [
+            Chunk(
+                id=i,
+                text=d,
+                metadata=ChunkMetadata.model_validate(dict(m)),
+            )
+            for i, d, m in rows
         ]
 
     def info(self) -> StoreInfo:
