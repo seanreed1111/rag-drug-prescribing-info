@@ -127,11 +127,15 @@ async def test_found_by_both_keeps_both_scores(
     settings: Settings, examplol_xml: bytes
 ) -> None:
     store, keyword = await _indexed(settings, examplol_xml)
+    # Every passage without WORD sits at the same point, so the vector order among
+    # them is arbitrary. Ask for more than the label has, so the vector list holds
+    # all of them and the test doesn't depend on which ones Chroma returns first.
+    k = store.info().total_chunks + 5
     result = await retrieve(
         Question(text="pretend thrombosis"),
         MisleadingEmbedder(),
         store,
-        k=5,
+        k=k,
         keyword=keyword,
     )
     both = [
