@@ -4,18 +4,26 @@ For each label in the manifest: check the file's hash, parse, chunk, embed and
 upsert under ids keyed by set ID and version. A label whose chunks for that
 version are already in the index with the same text is skipped, so re-runs only
 pay for what changed. Older versions of a label, and labels no longer in the manifest, are
-removed. The run ends with a completeness check that fails the ingest.
+removed. Then the BM25 keyword index is rebuilt from every chunk in the vector store
+(it costs no API calls and takes about a second), so the two always hold the same
+chunks. The run ends with a completeness check that fails the ingest.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import logfire
 import structlog
 
 from drug_rag.index.embed import Embedder
+from drug_rag.index.keyword import (
+    Bm25Index,
+    KeywordIndexMissingError,
+    index_digest,
+)
 from drug_rag.index.store import VectorStore, text_sha256
 from drug_rag.parse.chunk import Chunk, chunk_label
 from drug_rag.parse.spl import parse_spl
@@ -54,6 +62,8 @@ class IngestReport:
     embedded: dict[str, int] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
     planned: dict[str, int] = field(default_factory=dict)
+    keyword_chunks: int | None = None
+    """Chunks in the BM25 index when it was rebuilt; None when it was already current."""
 
 
 def _entries(
@@ -122,8 +132,41 @@ async def ingest(
                 )
         if not only:
             store.delete_slugs_except({label.slug for label in catalog.labels})
-            check_completeness(catalog, manifest, store, embed_model=embedder.model)
+        report.keyword_chunks = rebuild_keyword_index(store, settings.bm25_dir)
+        if not only:
+            check_completeness(
+                catalog,
+                manifest,
+                store,
+                embed_model=embedder.model,
+                keyword_dir=settings.bm25_dir,
+            )
     return report
+
+
+def _store_digest(store: VectorStore) -> tuple[str, list[Chunk]]:
+    chunks = store.chunks()
+    return index_digest((c.id, text_sha256(c.text)) for c in chunks), chunks
+
+
+def rebuild_keyword_index(store: VectorStore, path: Path) -> int | None:
+    """Rebuild the BM25 index at ``path`` from the store's chunks, unless it already matches.
+
+    Returns the number of chunks indexed, or None when the saved index was current.
+    """
+    with logfire.span("keyword index") as span:
+        digest, chunks = _store_digest(store)
+        try:
+            if Bm25Index.load(path).digest == digest:
+                span.set_attribute("rebuilt", False)
+                log.info("keyword_index_unchanged", chunks=len(chunks))
+                return None
+        except KeywordIndexMissingError:
+            pass
+        Bm25Index.build(chunks).save(path)
+        span.set_attributes({"rebuilt": True, "chunks": len(chunks)})
+        log.info("keyword_index_built", chunks=len(chunks))
+        return len(chunks)
 
 
 def plan(
@@ -154,10 +197,20 @@ def _chunk_count_problem(slug: str, n: int) -> str | None:
 
 
 def check_completeness(
-    catalog: Catalog, manifest: Manifest, store: VectorStore, *, embed_model: str
+    catalog: Catalog,
+    manifest: Manifest,
+    store: VectorStore,
+    *,
+    embed_model: str,
+    keyword_dir: Path,
 ) -> None:
     info = store.info()
     problems: list[str] = []
+    try:
+        if Bm25Index.load(keyword_dir).digest != _store_digest(store)[0]:
+            problems.append("keyword index holds other chunks than the vector store")
+    except KeywordIndexMissingError as error:
+        problems.append(str(error))
     if info.embed_model != embed_model:
         problems.append(f"collection model is {info.embed_model}, not {embed_model}")
     if info.embed_dimension is None:

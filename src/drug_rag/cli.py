@@ -226,10 +226,17 @@ class Refresh(BaseModel):
             f"Re-embedded {sum(report.embedded.values())} chunks from "
             f"{len(report.embedded)} labels."
         )
+        print(_keyword_line(report.keyword_chunks))
+
+
+def _keyword_line(chunks: int | None) -> str:
+    if chunks is None:
+        return "BM25 keyword index already current."
+    return f"Rebuilt the BM25 keyword index over {chunks} chunks."
 
 
 class Ingest(BaseModel):
-    """Embed the downloaded labels into the Chroma index, then check it's complete."""
+    """Embed the downloaded labels into the Chroma index, rebuild the BM25 index, then check both."""
 
     only: list[str] = Field(
         default_factory=list, description="Slugs to index; skips the full check."
@@ -263,6 +270,7 @@ class Ingest(BaseModel):
             f"Embedded {sum(report.embedded.values())} chunks from "
             f"{len(report.embedded)} labels; {len(report.skipped)} unchanged."
         )
+        print(_keyword_line(report.keyword_chunks))
 
 
 def render_clarification(clarification: Clarification) -> str:

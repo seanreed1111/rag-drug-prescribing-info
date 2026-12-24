@@ -59,7 +59,8 @@ class Settings(BaseSettings):
         default=96, ge=1, le=96, description="Texts per embed call (Cohere max 96)."
     )
     chroma_dir: Path = Field(
-        default=REPO_ROOT / "chroma_db", description="Folder for the Chroma index."
+        default=REPO_ROOT / "chroma_db",
+        description="Folder for the Chroma index; the BM25 keyword index lives in its bm25/ folder.",
     )
     collection_name: str = Field(default="prescribing_info")
     rerank_model: str = Field(
@@ -148,6 +149,11 @@ class Settings(BaseSettings):
     @property
     def manifest_path(self) -> Path:
         return self.data_dir / "manifest.json"
+
+    @property
+    def bm25_dir(self) -> Path:
+        """The BM25 keyword index, inside the Chroma folder so the two travel together."""
+        return self.chroma_dir / "bm25"
 
 
 @lru_cache(maxsize=1)

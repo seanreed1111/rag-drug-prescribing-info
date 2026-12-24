@@ -21,9 +21,11 @@ All notable changes to this project will be documented in this file.
 - Faithfulness labels: each item in `evals/calibration/faithfulness_labels.json` now needs `case` and `kind`, so a labels file from before won't load; sample it again. `to_label()` takes the eval `Case` instead of the `Question`.
 - `drug-rag evals sample-faithfulness` takes questions one kind at a time (boxed warning, indications, dosing, cautions, two drugs), shuffled by `--seed`, instead of the first answers in file order, and collects 36 by default (was 30).
 - The faithfulness gate also needs at least 8 faithful and 8 unfaithful labels. `faithfulness_judge.toml` gains `labeled_faithful` and `labeled_unfaithful`, so a file from before won't load; run `drug-rag evals calibrate` again.
+- `drug-rag ingest` now also builds a BM25 keyword index in `chroma_db/bm25/`, and its completeness check fails until that index matches Chroma. Run `drug-rag ingest` once on an existing index; unchanged labels aren't embedded again, so it costs nothing. `check_completeness` takes `keyword_dir`, and the `VectorStore` Protocol gains `chunks()`.
 
 ### New
 
+- BM25 keyword index (bm25s 0.3.17) built at ingest from the Chroma chunks, with a tokenizer that keeps doses, units and section numbers whole. See `src/drug_rag/index/keyword.py`.
 - `docs/architecture.md`: the pipeline with mermaid diagrams and `file::line` references.
 - `.claude/settings.local.json` files are no longer tracked; each machine keeps its own.
 
