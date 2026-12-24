@@ -126,7 +126,13 @@ def check_cases(
             for slug in expect.slugs
             for c in chunks.get(slug, [])
             if expect.matches(
-                RetrievedChunk(id=c.id, text=c.text, metadata=c.metadata, distance=0)
+                RetrievedChunk(
+                    id=c.id,
+                    text=c.text,
+                    metadata=c.metadata,
+                    distance=0,
+                    fused_score=0,
+                )
             )
         ]
         downloaded = any(s in chunks for s in expect.slugs)

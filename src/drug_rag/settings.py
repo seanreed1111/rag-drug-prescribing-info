@@ -67,11 +67,18 @@ class Settings(BaseSettings):
         default="rerank-v5.0-fast", description="Cohere model that reranks candidates."
     )
     rerank_candidates: int = Field(
-        default=30, ge=1, le=200, description="Chunks vector search hands the reranker."
+        default=30,
+        ge=1,
+        le=200,
+        description="Chunks each search hands the reranker, fused from this many vector and this many BM25 candidates.",
     )
     skips_rerank: bool = Field(
         default=False,
-        description="Keep vector-search order and skip the paid rerank call.",
+        description="Keep the fused search order and skip the paid rerank call.",
+    )
+    skips_bm25: bool = Field(
+        default=False,
+        description="Search by vector alone, without the BM25 keyword index. For baseline evals.",
     )
     min_rerank_score: float = Field(
         default=0.0,
@@ -87,7 +94,7 @@ class Settings(BaseSettings):
         default=100,
         ge=1,
         le=500,
-        description="Chunks a retried search hands the reranker, with its section filter dropped.",
+        description="Chunks a retried search hands the reranker, fused the same way, with its section filter dropped.",
     )
     skips_query_planning: bool = Field(
         default=False,

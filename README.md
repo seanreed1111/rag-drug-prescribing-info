@@ -8,7 +8,7 @@ A question-answering app for developers and health-tech teams that answers quest
 
 General AI chatbots answer drug questions from whatever they absorbed in training. That can be out of date or simply wrong, and they rarely show where an answer came from. In medicine the source matters. The FDA-approved label (the package insert) is the reference document, its most serious warning (the "boxed warning") must never be missed, and drugs with similar names are easy to mix up: Ozempic and Mounjaro treat the same condition but are different medicines with different labels. Anyone building a health tool on top of AI runs into all three problems.
 
-This project shows one way to handle them. It downloads the official labels, splits them along their own section headings, and when a question comes in, searches only the labels of the drugs the question names. Claude, Anthropic's AI model, then answers from those passages alone, and every sentence of the answer comes with the exact label text it relies on. The quotes are taken from the passages the app sent, so the model can't invent a source. Each answer is checked before it's shown; one that cites badly gets one more try and is then refused. When the labels don't hold the answer, the search finds nothing close enough, or the question asks for personal medical advice, it says so instead of guessing. Automated evaluations check that the right sections come back and that boxed warnings always rank first.
+This project shows one way to handle them. It downloads the official labels, splits them along their own section headings, and when a question comes in, searches only the labels of the drugs the question names, both by meaning and by exact words, so a dose like "2.5 mg" or a lab term like "eGFR" isn't missed. Claude, Anthropic's AI model, then answers from those passages alone, and every sentence of the answer comes with the exact label text it relies on. The quotes are taken from the passages the app sent, so the model can't invent a source. Each answer is checked before it's shown; one that cites badly gets one more try and is then refused. When the labels don't hold the answer, the search finds nothing close enough, or the question asks for personal medical advice, it says so instead of guessing. Automated evaluations check that the right sections come back and that boxed warnings always rank first.
 
 **Where it stands:** the whole pipeline is written, runs from a command line or a web API, and has an offline test suite that runs on every change. All 50 labels are pinned to versions a person reviewed. The quality evaluations that call the paid AI services haven't been run against the real index yet, so there are no measured scores to report.
 
@@ -23,7 +23,9 @@ It's a retrieval-augmented generation (RAG) app: it retrieves label passages fir
 | Parsing | Python's XML parser, LOINC section codes | Finds sections, including the boxed warning, by FDA code instead of by page formatting |
 | Embeddings | Cohere `embed-v5.0-pro` (cohere 7.3.2) | Turns label chunks and questions into vectors for search |
 | Vector store | Chroma 1.5.9 | A local index on disk, no server to run |
-| Reranking | Cohere `rerank-v5.0-fast` | Reorders 30 vector-search candidates per search by relevance before the model sees them |
+| Keyword search | BM25 via bm25s 0.3.17 | Finds exact doses, section numbers and lab terms that embeddings can rank low; built at ingest, free, no server |
+| Fusion | Reciprocal rank fusion (k = 60), in plain code | Merges the vector and BM25 lists by rank, since their scores aren't comparable |
+| Reranking | Cohere `rerank-v5.0-fast` | Reorders the 30 fused candidates per search by relevance before the model sees them |
 | Query planning | Claude `claude-haiku-5-5` via pydantic-ai 2.81.0, plus a guard in plain code | Splits multi-drug and drug-class questions into one search per label; the guard keeps the model from adding a drug, number or patient group |
 | Answers | Claude `claude-sonnet-5-5` via the anthropic SDK 2.21.0 | Anthropic's search-result citations tie each sentence to the label text it quotes |
 | API | FastAPI 0.168.1, uvicorn 0.56.0 | Async HTTP API with an OpenAPI page |
@@ -54,9 +56,13 @@ flowchart LR
     P --> C[chunk by section]
     C --> E[Cohere embed]
     E --> V[(Chroma)]
+    C --> B[(BM25)]
     Q[question] --> F[drug filter]
     F --> V
-    V --> R[Cohere rerank]
+    F --> B
+    V --> U[rank fusion]
+    B --> U
+    U --> R[Cohere rerank]
     R --> A[Claude answer<br/>from passages only]
     A --> O[Answer + citations<br/>+ footer]
 ```
@@ -64,8 +70,8 @@ flowchart LR
 1. **Pin the labels.** [`labels.toml`](src/drug_rag/sources/labels.toml) ties each of the 50 drugs to one DailyMed set ID that a person checked. `drug-rag download` fetches that exact label, never "the first search hit", and records its version and checksum in [`data/manifest.json`](data/manifest.json). [More](docs/architecture.md#1-labels-pin-download-refresh)
 2. **Parse by section.** [`parse/spl.py`](src/drug_rag/parse/spl.py) walks the XML by LOINC section code (the codes FDA uses for "Boxed Warning", "Dosage and Administration" and so on). The boxed warning, Highlights and Recent Major Changes stay as their own sections. [More](docs/architecture.md#2-parse-and-chunk)
 3. **Chunk.** [`parse/chunk.py`](src/drug_rag/parse/chunk.py) makes one chunk per section with a `Brand (generic) > section > subsection` header, splitting only sections above about 1,500 tokens, and never inside a table. [More](docs/architecture.md#2-parse-and-chunk)
-4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range. [More](docs/architecture.md#3-index)
-5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and reranks them with Cohere. [More](docs/architecture.md#4-retrieve)
+4. **Index.** [`index/ingest.py`](src/drug_rag/index/ingest.py) embeds only labels whose version changed, drops the old version's chunks, rebuilds a BM25 keyword index ([`index/keyword.py`](src/drug_rag/index/keyword.py)) from the same chunks, and ends with a completeness check: all 50 labels present, one version each, chunk counts in range, and the two indexes holding the same chunks. [More](docs/architecture.md#3-index)
+5. **Retrieve.** [`index/search.py`](src/drug_rag/index/search.py) limits the search to the drugs a question names (by brand, generic or ingredient), pulls 30 candidates from Chroma and 30 from BM25, fuses the two lists by rank ([`index/fuse.py`](src/drug_rag/index/fuse.py)) into 30, and reranks those with Cohere. [More](docs/architecture.md#4-retrieve)
 6. **Answer.** [`answer/answer.py`](src/drug_rag/answer/answer.py) sends the passages to Claude as search results with citations on, so each sentence comes back tied to the paragraphs it used. Quotes are cut from the text that was sent, never from the model's output. [`answer/checks.py`](src/drug_rag/answer/checks.py) then checks every sentence; a failing answer is retried once and then refused. If every search reranks below a floor, even after one wider retry, it refuses without calling Claude. [More](docs/architecture.md#5-answer)
 
 [`docs/architecture.md`](docs/architecture.md) goes deeper, starting from the same [pipeline diagram](docs/architecture.md#pipeline-at-a-glance), with `file::line` references; each step above links to its section there.
@@ -74,6 +80,7 @@ flowchart LR
 
 - **SPL XML, not PDFs.** The first version of this repo parsed PDFs and guessed at section boundaries. The XML carries the FDA's own section codes, so the parser finds the boxed warning by its code instead of by its formatting. The old PDFs were also a mix of label versions, and one was the wrong product. See [parse and chunk](docs/architecture.md#2-parse-and-chunk).
 - **A drug filter before vector search.** Semaglutide (Ozempic, Wegovy, Rybelsus) and tirzepatide (Mounjaro, Zepbound) labels read almost the same, and embeddings alone would mix them. A question that names a drug only searches that drug's labels. See [retrieve](docs/architecture.md#4-retrieve).
+- **Keywords and meaning, fused by rank.** Embeddings find passages about the same idea but can rank an exact dose ("2.5 mg twice daily"), a section number or a lab term ("CrCl") below a passage that is merely on topic. BM25 matches those words exactly, with a tokenizer that keeps "2.5" and "5.1" whole. The two lists are merged by reciprocal rank fusion, which needs no tuning because it uses only each list's order, and the reranker then picks from the merged set. `DRUG_RAG_SKIPS_BM25=true` searches by vector alone, to measure what BM25 adds. See [retrieve](docs/architecture.md#4-retrieve).
 - **Citations the model can't fake.** Each citation carries the drug, set ID, label version and effective date, section, the quoted label text and a DailyMed link. The quote is the cited paragraph of a retrieved chunk, taken from what the app sent, so it can't be made up. See [answer](docs/architecture.md#5-answer).
 - **Check before answering.** Every sentence must cite a passage, every number and drug name in it must appear in what it cites, and a boxed warning found for the drug must be cited. A failing answer is asked for once more with the problems named, then refused. [`answer/checks.py`](src/drug_rag/answer/checks.py) has the rules.
 - **Refuse rather than guess.** Questions about drugs outside the 50, questions the passages don't answer, and questions about someone's own care ("should I double my dose?") get a refusal. Every answer, refused or not, ends with the not-medical-advice footer.
@@ -111,7 +118,7 @@ uv run drug-rag download --only eliquis,keytruda
 
 ### Building the search index
 
-`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed. The run fails if the completeness check does. See [architecture, index](docs/architecture.md#3-index).
+`drug-rag ingest` parses each downloaded label, chunks it by section and embeds the chunks with Cohere (`embed-v5.0-pro` by default) into a local Chroma collection in `chroma_db/`. Chunk ids are `{set_id}:{version}:{section}:{part}`, so a re-run only embeds labels whose version changed. It then rebuilds the BM25 keyword index in `chroma_db/bm25/` from the chunks in Chroma, which takes no API call. The run fails if the completeness check does. See [architecture, index](docs/architecture.md#3-index).
 
 ```bash
 uv run drug-rag ingest --rebuild   # start over, e.g. after changing DRUG_RAG_EMBED_MODEL
@@ -125,13 +132,13 @@ Rate limits (HTTP 429) and Cohere outages are retried with exponential backoff; 
 1. **Read the question.** Drugs it names, by brand, generic, one ingredient of a combination or a drug class ("SGLT2 inhibitors", from `src/drug_rag/plan/aliases.toml`), pick which labels are searched; `--drug` picks one yourself. A misspelled brand one letter off ("Elliquis") is fixed. Words that point at a part of the label ("pregnancy", "dose", "interactions") limit the search to those sections; the boxed warning is always searched.
 2. **Ask back when the question can't be answered as asked.** A dose question about a family of products ("semaglutide": Ozempic, Wegovy, Rybelsus) or about a drug with several uses (Eliquis for atrial fibrillation or for clots) returns a short question with options instead of an answer. `--indication` (or `indication` in the API) answers it. Questions about someone's own care are never asked back; they're refused.
 3. **One search per drug.** A question about one label is one search. A question about two to six labels ("Compare the boxed warnings of Revlimid and Pomalyst", or a class) gets one search per label, so neither drug crowds out the other. With the Anthropic key set, those questions, and questions that name no indexed drug, first go to a small planner (`claude-haiku-5-5`, `DRUG_RAG_PLANNER_MODEL`) that picks sections and a few words to search for in each label. A guard rejects any plan that adds a drug, a number or a patient group, or drops a "not"; the per-drug searches run instead. A question that names only drugs outside the 50 is refused without searching.
-4. **Vector search** for 30 candidate chunks per search (`DRUG_RAG_RERANK_CANDIDATES`), with every search text embedded in one call. If the section limit finds nothing, the drug's whole label is searched.
-5. **Rerank** with Cohere `rerank-v5.0-fast`, each search against its own text. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`); with several searches, each drug's best passages are taken in turn and then reranked against the question itself. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps vector order instead.
-6. **Retry a weak search once.** A search whose best rerank score is under `DRUG_RAG_MIN_RERANK_SCORE` (or that found nothing) is tried once more with 100 candidates (`DRUG_RAG_RETRY_CANDIDATES`) and no section limit, reusing its embedding. One that is still weak is dropped: in a multi-drug question the answer covers the drugs that were found and says "I couldn't find this in the Betanib label." for the rest, and when every search is dropped the question is refused without calling Claude. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches without the retry. `search` prints each retry and what it found.
+4. **Vector and keyword search** for 30 candidate chunks each per search (`DRUG_RAG_RERANK_CANDIDATES`), with every search text embedded in one call, inside the same drugs and sections. The two lists are fused by reciprocal rank into 30 candidates. If the section limit finds nothing, the drug's whole label is searched. `DRUG_RAG_SKIPS_BM25=true` uses the vector list alone.
+5. **Rerank** with Cohere `rerank-v5.0-fast`, each search against its own text. `search` keeps the top 5 by default and `ask` gives the model the top 6 (`DRUG_RAG_ANSWER_PASSAGES`); with several searches, each drug's best passages are taken in turn and then reranked against the question itself. Each rerank is a paid call; `DRUG_RAG_SKIPS_RERANK=true` keeps the fused order instead.
+6. **Retry a weak search once.** A search whose best rerank score is under `DRUG_RAG_MIN_RERANK_SCORE` (or that found nothing) is tried once more with 100 candidates from each list (`DRUG_RAG_RETRY_CANDIDATES`) and no section limit, reusing its embedding. One that is still weak is dropped: in a multi-drug question the answer covers the drugs that were found and says "I couldn't find this in the Betanib label." for the rest, and when every search is dropped the question is refused without calling Claude. `DRUG_RAG_SKIPS_RETRIEVAL_RETRY=true` drops weak searches without the retry. `search` prints each retry and what it found.
 
 `DRUG_RAG_SKIPS_QUERY_PLANNING=true` turns off step 1's classes, spelling fixes and section limits, step 2 and the planner, leaving the plain drug filter. That's for measuring what planning adds.
 
-`search` prints each chunk with its drug, section, set ID, label version and score. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
+`search` prints each chunk with its drug, section, set ID, label version, score and whether vector search, BM25 or both found it. The flow is drawn in [architecture, retrieve](docs/architecture.md#4-retrieve).
 
 ### Keeping labels current
 
@@ -215,7 +222,7 @@ rag-drug-prescribing-info/
 ├── src/drug_rag/
 │   ├── sources/        # labels.toml, DailyMed and openFDA clients, downloader, refresh
 │   ├── parse/          # SPL XML section parser and chunker
-│   ├── index/          # Cohere embedder and reranker, Chroma store, ingest, drug filter, retrieve
+│   ├── index/          # Cohere embedder and reranker, Chroma store, BM25 index, rank fusion, ingest, drug filter, retrieve
 │   ├── answer/         # sentence-cited answers, citation checks (Answer, Citation, Answerer)
 │   ├── evals/          # Pydantic Evals cases, evaluators, suites, labeling
 │   ├── api.py          # FastAPI app
@@ -227,7 +234,7 @@ rag-drug-prescribing-info/
 ├── data/manifest.json  # downloaded label versions (XML is gitignored)
 ├── top_50_drugs.md     # the 50 drugs ranked by 2024 sales, with indications
 ├── plan/, thoughts/    # notes on the removed PDF pipeline (historical)
-└── chroma_db/          # local vector index (gitignored)
+└── chroma_db/          # local vector index, with the BM25 index in bm25/ (gitignored)
 ```
 
 ## Data sources

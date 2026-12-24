@@ -77,6 +77,7 @@ from drug_rag.index.ingest import (
 )
 from drug_rag.index.drugs import DrugMatcher, UnknownDrugError
 from drug_rag.index.search import Question
+from drug_rag.index.keyword import KeywordIndexMissingError
 from drug_rag.index.store import EmbeddingModelMismatchError
 from drug_rag import wiring
 from drug_rag.log import configure_logging
@@ -335,11 +336,19 @@ class Search(BaseModel):
         for rank, hit in enumerate(result.hits, start=1):
             m = hit.metadata
             heading = hit.text.split("\n", 1)[0]
+            found_by = (
+                "vector + BM25"
+                if hit.distance is not None and hit.keyword_score is not None
+                else "BM25 only"
+                if hit.distance is None
+                else "vector only"
+            )
             score = (
                 f"relevance {hit.rerank_score:.3f}"
                 if hit.rerank_score is not None
-                else f"distance {hit.distance:.3f}"
+                else f"fused {hit.fused_score:.4f}"
             )
+            score = f"{score}, {found_by}"
             print(f"{rank}. {heading}  ({score})")
             print(f"   {m.slug} set {m.set_id} v{m.version}, {m.effective_date}")
 
@@ -699,6 +708,7 @@ def main(argv: list[str] | None = None) -> None:
         DuplicateChunkIdError,
         IncompleteIndexError,
         EmbeddingModelMismatchError,
+        KeywordIndexMissingError,
         EvalProblemsError,
         UnlabeledError,
     ) as exc:

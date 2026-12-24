@@ -283,7 +283,8 @@
         "population",
         "underspecified",
         "misspelled",
-        "rewrite_trap"
+        "rewrite_trap",
+        "exact_term"
       ],
       "title": "Category",
       "type": "string"

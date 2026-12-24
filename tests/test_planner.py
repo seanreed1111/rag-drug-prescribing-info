@@ -155,6 +155,7 @@ def _hit(id: str, score: float) -> RetrievedChunk:
         text=id,
         metadata=_meta("alphamab", "6"),
         distance=0.5,
+        fused_score=0.0,
         rerank_score=score,
     )
 
@@ -414,6 +415,7 @@ PLANNING_CATEGORIES = {
     Category.UNDERSPECIFIED,
     Category.MISSPELLED,
     Category.REWRITE_TRAP,
+    Category.EXACT_TERM,
 }
 
 
@@ -430,6 +432,27 @@ def test_the_original_cases_never_reach_the_planner() -> None:
         analysis = REAL.analyze(q.text, drug=q.drug, indication=q.indication)
         assert not REAL.needs_plan(analysis), case.name
         assert len(fan_out(analysis, REAL.brand)) == 1, case.name
+
+
+def test_exact_term_cases_are_one_search_on_their_label() -> None:
+    """Keyword cases test BM25 inside one label, so nothing may ask back or plan.
+
+    Indication clarifications need the index's section 1 titles, so they're checked
+    when the evals run against the real index, not here.
+    """
+    cases = [
+        c
+        for c in load_cases(HANDWRITTEN).cases
+        if c.metadata is not None and c.metadata.category is Category.EXACT_TERM
+    ]
+    assert len(cases) == 10
+    for case in cases:
+        assert case.metadata is not None and case.metadata.expect is not None
+        q = case.inputs
+        analysis = REAL.analyze(q.text, drug=q.drug, indication=q.indication)
+        assert analysis.clarification is None, case.name
+        assert not REAL.needs_plan(analysis), case.name
+        assert list(analysis.slugs) == case.metadata.expect.slugs, case.name
 
 
 def test_multi_drug_and_class_cases_search_each_drug() -> None:
